@@ -21,7 +21,7 @@ The protocol remains unchanged. Storage records the decoded envelope plus raw pa
 - A confirmed device restart ends the current run with `device_reboot` and creates a linked successor. The boundary packet belongs only to the successor.
 - The first packet reporting a boundary belongs only to the successor. Old-run end and new-run start share its receive timestamp. Both run records and the end marker contain the linkage.
 
-Mode currently means the **ESP32-reported debug flag**. It is not the Windows app's `live_mode` flag or a successful button click. Legacy v4 packets indicate normal mode. A separate app-selected experiment mode has not been introduced.
+Mode currently means the **ESP32-reported debug flag**. It is not the Windows app's `live_mode` flag or a successful button click. A separate app-selected experiment mode has not been introduced.
 
 Source and mode changes are detected from telemetry, not from an issued command. The observation timestamp is therefore limited by the telemetry sampling period. These records support startup/transient analysis, not a claim of frequency-response measurement or high-speed logic capture.
 

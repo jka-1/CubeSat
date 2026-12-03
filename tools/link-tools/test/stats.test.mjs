@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SeqTracker, seqDelta } from '../lib/stats.mjs';
-import { parseHexPacket, buildV4, KNOWN_GOOD_V4 } from '../lib/packet.mjs';
+import { parseHexPacket, buildV6 } from '../lib/packet.mjs';
 
-const feed = (seqs, period = 1000) => { const t = new SeqTracker({ expectedPeriodMs: period }); seqs.forEach((s, i) => t.add({ seq: s, arrivalMs: i * period, bytes: 80 })); return t.summary(); };
+const feed = (seqs, period = 1000) => { const t = new SeqTracker({ expectedPeriodMs: period }); seqs.forEach((s, i) => t.add({ seq: s, arrivalMs: i * period, bytes: 220 })); return t.summary(); };
 
-test('known-good README v4 packet parses (seq 0x03B3 = 947)', () => {
-  const p = parseHexPacket(KNOWN_GOOD_V4); assert.equal(p.kind, 'telemetry'); assert.equal(p.version, 4); assert.equal(p.seq, 947);
-  assert.equal(buildV4(947), KNOWN_GOOD_V4);
+test('updated v6 packet parses (seq 0x03B3 = 947)', () => {
+  const p = parseHexPacket(buildV6(947)); assert.equal(p.kind, 'telemetry'); assert.equal(p.version, 6); assert.equal(p.seq, 947);
+  assert.equal(buildV6(947).length, 220);
 });
 test('rejects bad magic / wrong length', () => {
-  assert.equal(parseHexPacket('4354' + KNOWN_GOOD_V4.slice(4)).kind, 'invalid');
-  assert.equal(parseHexPacket(KNOWN_GOOD_V4.slice(0, -4)).kind, 'invalid');
+  assert.equal(parseHexPacket('4354' + buildV6(947).slice(4)).kind, 'invalid');
+  assert.equal(parseHexPacket(buildV6(947).slice(0, -4)).kind, 'invalid');
 });
 test('clean stream', () => { const s = feed([1, 2, 3, 4, 5]); assert.equal(s.lost, 0); assert.equal(s.loss_pct, 0); assert.equal(s.inter_arrival_ms.p50, 1000); });
 test('gaps counted', () => { const s = feed([1, 2, 5, 6, 10]); assert.equal(s.lost, 5); assert.equal(s.gap_events, 2); assert.equal(s.max_gap, 3); assert.equal(s.expected_seq, 10); });

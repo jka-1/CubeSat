@@ -3,7 +3,7 @@
 /*
  * Wireless debug mode: per-device presence detection, per-device read
  * accounting, a runtime-configurable scan period, and the v5 debug packet
- * extension (link statistics + device status) appended to the v4 words.
+ * extension (link statistics + device status) appended to the base words.
  */
 
 #include <stdbool.h>
@@ -18,7 +18,7 @@ extern "C" {
 
 #define DEBUG_DEVICE_COUNT            3u   /* index 0 = PV INA226, 1 = BMS BQ76942, 2 = MPPT BQ25798 */
 #define DEBUG_V5_EXTRA_WORDS          16u  /* words 20..35 of the v5 packet */
-#define DEBUG_V6_EXTRA_WORDS          12u  /* words 36..47 of the v6 packet (Streaming Telemetry) */
+#define DEBUG_V6_EXTRA_WORDS          19u  /* words 36..54 of the v6 packet (Streaming Telemetry) */
 
 /* v6 word 36 validity flags: a cleared bit means the value word is a sentinel, not data. */
 #define V6_VALID_BMS_PACK             (1u << 0)
@@ -32,6 +32,7 @@ extern "C" {
 #define V6_VALID_MPPT_ADC_CTRL        (1u << 8)
 #define V6_VALID_ADC_TEMP_MV          (1u << 9)
 #define V6_VALID_ADC_LIGHT_MV         (1u << 10)
+#define V6_VALID_MPPT_IBAT            (1u << 11)
 
 /* 4-bit per-device status codes carried in v5 word 33 */
 #define DEBUG_STATUS_OK               0x0u
@@ -75,7 +76,7 @@ void debug_mode_account_read(const power_telemetry_t *telemetry, esp_err_t read_
 uint8_t debug_mode_device_status(uint32_t device_index);
 uint16_t debug_mode_device_error_count(uint32_t device_index);
 
-/* Fill the DEBUG_V5_EXTRA_WORDS words that follow the 20 v4 words. */
+/* Fill the DEBUG_V5_EXTRA_WORDS words that follow the 20 base words. */
 void debug_mode_build_v5_words(
     const debug_link_stats_t *link,
     uint16_t out_words[DEBUG_V5_EXTRA_WORDS]);

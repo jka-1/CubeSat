@@ -70,7 +70,7 @@
     <li><a href="#twin">Digital Twin</a></li>
     <li><a href="#windows">Windows CubeSatI2CTool</a></li>
     <li><a href="#firmware">Firmware link behavior</a></li>
-    <li><a href="#packets">Packet versions v4 / v5 / v6</a></li>
+    <li><a href="#packets">v6 telemetry packet</a></li>
     <li><a href="#bridge">Bridge and deployment</a></li>
     <li><a href="#trouble">Troubleshooting</a></li>
     <li><a href="#glossary">Reference tables</a></li>
@@ -130,7 +130,7 @@
 </table>
 <h3>Charts and table</h3>
 <p>Packet inter-arrival, RFC 3550 jitter, loss % per bucket, gaps/duplicates/out-of-order, command RTT and RSSI, plus a window statistics table.</p>
-<div class="note"><strong>How the numbers are computed.</strong> Loss counts gaps in the 16-bit sequence (which skips 0). A backward jump greater than 64 or a forward jump of 1000 or more is treated as a reboot, not loss. Jitter is measured against the nominal period because v4 packets carry no transmit timestamp.</div>
+<div class="note"><strong>How the numbers are computed.</strong> Loss counts gaps in the 16-bit sequence (which skips 0). A backward jump greater than 64 or a forward jump of 1000 or more is treated as a reboot, not loss. Jitter is measured against the nominal period because telemetry packets carry no transmit timestamp.</div>
 
 <h2 id="programming">6. Programming</h2>
 <p>Register-level I²C access over the Wi-Fi bridge (formerly “Debug Mode”).</p>
@@ -274,11 +274,10 @@ IF  Block result [Block 1]  &amp;  0x8000
 </ul>
 <div class="note"><strong>Debug mode is required</strong> for BMS pack voltage, BMS temperature, the BQ25798 ADCs (IBUS, VBUS, VAC1, VBAT, VSYS, TDIE) and the ADC temperature device. These values are only in v6 packets, which are sent only while debug mode is on.</div>
 
-<h2 id="packets">13. Packet versions v4 / v5 / v6</h2>
+<h2 id="packets">13. v6 telemetry packet</h2>
 <table>
   <tr><th>Version</th><th>When sent</th><th>Content</th></tr>
-  <tr><td>v4 (0x0004)</td><td>Debug off</td><td>20 words: PV, BMS cells, MPPT REG13/fault, polled-sensor mask (word 15), light peripheral (words 18–19). No transmit timestamp.</td></tr>
-  <tr><td>v5 (0x0005)</td><td>Debug on (link-stats/debug builds)</td><td>v4 plus 16 words: RSSI, uptime, UDP tx errors, ACK timeouts, Wi-Fi reconnects, flags, present/probed masks, scan/probe period, per-device error counts and status, I²C bus time, last ACK RTT.</td></tr>
+  <tr><td>v5 (0x0005)</td><td>Debug on (link-stats/debug builds)</td><td>20 base words plus 16 link and device-status words: RSSI, uptime, UDP tx errors, ACK timeouts, Wi-Fi reconnects, flags, present/probed masks, scan/probe period, per-device error counts and status, I²C bus time, last ACK RTT.</td></tr>
   <tr><td>v6 (0x0006)</td><td>Debug on (current firmware)</td><td>v5 words plus 12 Streaming Telemetry words (36–47): validity flags, BQ76942 PACK 0x36 and temperature 0x68, BQ25798 IBUS/VBUS/VAC1/VBAT/VSYS/TDIE ADCs, REG2E readback, ADC TEMP_OUT mV and GPIO assignment.</td></tr>
 </table>
 <p>Device status codes (v5/v6): 0 ok, 1 absent, 2 NACK, 3 timeout, 4 paused, 5 error, F unknown. In v6, the fourth cell slot is physical cell 4; older formats used cell 10.</p>
@@ -298,7 +297,7 @@ IF  Block result [Block 1]  &amp;  0x8000
   <tr><th>Symptom</th><th>Check</th></tr>
   <tr><td>Pages bounce to Sign in</td><td>Session expired or bridge restarted. Sign in again. “Cannot reach the login service” means the bridge or Apache proxy is down; check <code>/telemetry/healthz</code>.</td></tr>
   <tr><td>ESP32 “Waiting for telemetry” / Link state Offline</td><td>Board off or not on Wi-Fi, wrong server host/port in firmware, or firewall on UDP 3333. Check the Network Statistics endpoint tile and the bridge log.</td></tr>
-  <tr><td>RSSI n/a, presence unknown</td><td>Debug mode is off (v4 packets). Enable Debug on Programming.</td></tr>
+  <tr><td>RSSI n/a, presence unknown</td><td>Check Wi-Fi signal and device presence in the telemetry stream.</td></tr>
   <tr><td>Pack voltage / BMS temp / MPPT ADC / ADC temp show “not in packet”</td><td>These need v6 packets: enable debug mode.</td></tr>
   <tr><td>Commands fail with token error</td><td>Enter the command token; the Token pill must show it was accepted. Operator role and control lease are also required.</td></tr>
   <tr><td>Command <code>timed_out</code></td><td>No device reply within the bridge timeout; hardware outcome unknown. Inspect the device. Branch Definition will require Acknowledge review.</td></tr>

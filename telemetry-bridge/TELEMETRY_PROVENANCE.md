@@ -25,7 +25,7 @@ The signature is HMAC-SHA256 over this exact UTF-8 canonical form, with uppercas
 cubesat-telemetry-v1\n<device_id>\n<boot_id>\n<seq>\n<uptime_ms>\n<hex>
 ```
 
-The bridge validates the signature with constant-time comparison, verifies the wrapper sequence against the decoded packet, requires the wrapper device ID to equal `HEX_DEVICE_ID`, and rejects an identical signed datagram replay during the current bridge process. The random boot ID separates sequence epochs. Authenticated uptime is applied to live v4 packets too, allowing the recorder to detect firmware restarts outside Debug mode.
+The bridge validates the signature with constant-time comparison, verifies the wrapper sequence against the decoded packet, requires the wrapper device ID to equal `HEX_DEVICE_ID`, and rejects an identical signed datagram replay during the current bridge process. The random boot ID separates sequence epochs. Authenticated uptime is applied to v6 packets in both debug states, allowing the recorder to detect firmware restarts outside Debug mode.
 
 Replay memory is bounded to the latest 20,000 signatures and is reset with the bridge process. This prevents immediate duplicate/replay acceptance; it is not a durable anti-replay ledger. UDP can still be dropped, delayed or reordered, and encryption is not provided.
 

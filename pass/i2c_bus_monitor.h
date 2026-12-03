@@ -11,12 +11,14 @@
 extern "C" {
 #endif
 
-#define I2C_MONITOR_SCL_GPIO           40
-#define I2C_MONITOR_SDA_GPIO           41
+#define I2C_MONITOR_SCL_GPIO           6
+#define I2C_MONITOR_SDA_GPIO           7
 #define I2C_MONITOR_FREQUENCY_HZ       400000
 #define I2C_TRANSACTION_TIMEOUT_MS     100
 
 #define INA226_I2C_ADDRESS             0x40
+#define INA226_SECOND_I2C_ADDRESS      0x44
+#define INA226_TELEMETRY_REG_COUNT     5u   /* REG01 through REG05 */
 #define BQ76942_I2C_ADDRESS            0x08
 #define BQ25798_I2C_ADDRESS            0x6B
 
@@ -35,14 +37,15 @@ extern "C" {
 #define BQ25798_ADC_EN_BIT             0x80u  /* REG2E ADC_EN */
 #define BQ25798_ADC_RATE_BIT           0x40u  /* REG2E ADC_RATE: 0 = continuous */
 #define BQ25798_ADC_SAMPLE_MASK        0x30u  /* REG2E ADC_SAMPLE[1:0]: 00 = 15-bit */
-/* REG2F disable bits we need cleared: IBUS_ADC_DIS(7) VBUS_ADC_DIS(5) VBAT_ADC_DIS(4) VSYS_ADC_DIS(3) TDIE_ADC_DIS(1) */
-#define BQ25798_ADC_DIS0_NEEDED        0xBAu
+/* REG2F disable bits we need cleared: IBUS_ADC_DIS(7) IBAT_ADC_DIS(6) VBUS_ADC_DIS(5) VBAT_ADC_DIS(4) VSYS_ADC_DIS(3) TDIE_ADC_DIS(1) */
+#define BQ25798_ADC_DIS0_NEEDED        0xFAu
+#define BQ25798_ADC_IBAT_DISABLED      0x40u
 /* REG30 VAC1_ADC_DIS(4) */
 #define BQ25798_ADC_DIS1_NEEDED        0x10u
 
 typedef enum {
     BQ25798_ADC_IBUS = 0,  /* REG31, signed, 1 mA */
-    BQ25798_ADC_IBAT,      /* REG33 */
+    BQ25798_ADC_IBAT,      /* REG33, signed, 1 mA */
     BQ25798_ADC_VBUS,      /* REG35, 1 mV */
     BQ25798_ADC_VAC1,      /* REG37, 1 mV */
     BQ25798_ADC_VAC2,      /* REG39 */
@@ -89,6 +92,10 @@ typedef struct
      */
     uint8_t bq25798_reg13;
     uint8_t bq25798_fault_status_0;
+
+    /* Second INA226 words in register order, with one validity bit per word. */
+    uint16_t ina226_second_words[INA226_TELEMETRY_REG_COUNT];
+    uint8_t ina226_second_valid;
 
     /* Streaming Telemetry v6 additions */
     uint8_t bq76942_pack_voltage[2];   /* 0x36 little-endian */
@@ -146,8 +153,8 @@ typedef struct
  * @brief Initialize the I2C master bus and device handles.
  *
  * Configures:
- * - SDA: GPIO 41
- * - SCL: GPIO 40
+ * - SDA: GPIO 7
+ * - SCL: GPIO 6
  * - Frequency: 400 kHz
  */
 esp_err_t i2c_bus_monitor_init(void);

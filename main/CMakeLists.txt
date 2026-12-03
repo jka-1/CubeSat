@@ -11,7 +11,7 @@ idf_component_register(
         "console_input.c"
         "../pass/i2c_bus_monitor.c"
         "../pass/telemetry_packet_v3.c"
-        "../pass/telemetry_packet_v4.c"
+        "../pass/telemetry_packet_v6_base.c"
 
     INCLUDE_DIRS
         "."

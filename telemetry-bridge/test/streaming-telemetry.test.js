@@ -1,4 +1,4 @@
-// Shared Streaming Telemetry model (site/assets/js/streaming-telemetry.mjs): present-only filtering for v4 and v5,
+// Shared Streaming Telemetry model (site/assets/js/streaming-telemetry.mjs): present-only filtering for polling-mask and v5,
 // conversions, stale handling, replay dedupe and persistence. Fixture envelopes were captured from the real bridge.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ const CASES = [
   ['all', ['pv', 'bms', 'mppt']], ['subset_pv_mppt', ['pv', 'mppt']], ['single_bms', ['bms']], ['none', []]
 ];
 
-for (const fmt of ['v4', 'v5']) {
+for (const fmt of ['polling', 'v5']) {
   for (const [name, expected] of CASES) {
     test(`${fmt} ${name}: only present devices are shown`, () => {
       const m = new StreamingModel();
@@ -48,7 +48,7 @@ test('conversions: INA226 bus V from raw, BMS min/max/delta, MPPT ACDRV and faul
   assert.equal(d.bms.packV, null);
   assert.equal(d.mppt.acdrv, 'acdrv1'); assert.equal(d.mppt.reg13, 0x61);
   assert.equal(d.mppt.faults.length, 8); assert.equal(d.mppt.activeFaults, 0);
-  const faulty = structuredClone(fx.v4_all.packet); faulty.raw.mppt.fault20 = 0b10000101;
+  const faulty = structuredClone(fx.polling_all.packet); faulty.raw.mppt.fault20 = 0b10000101;
   const f = decodeDevices(faulty).mppt.faults.filter((x) => x.active).map((x) => x.name);
   assert.deepEqual(f, ['VAC1_OVP_STAT', 'CONV_OCP_STAT', 'BAT_REG_STAT']);
 });

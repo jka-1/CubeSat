@@ -20,8 +20,7 @@ export function confirmedMode(packet) {
   if (typeof packet.debug?.enabled === 'boolean') {
     return packet.debug.enabled ? 'debug' : 'live_telemetry';
   }
-  if (['hex-v1-raw-ina226', 'hex-v2-engineering', 'hex-v3-validated-raw',
-    'hex-v4-peripheral-sensors'].includes(packet.packet_format)) return 'live_telemetry';
+  if (['hex-v1-raw-ina226', 'hex-v2-engineering', 'hex-v3-validated-raw'].includes(packet.packet_format)) return 'live_telemetry';
   return null;
 }
 
@@ -50,7 +49,7 @@ export function deviceReboot(previousSequence, sequence, previousUptimeMs, uptim
   const uptimeReset = haveUptime && uptimeMs < 120_000 &&
     previousUptimeMs - uptimeMs >= 5_000 && sequence <= 32 && previousSequence > sequence;
   if (haveUptime) return uptimeReset;
-  // Live v4 packets do not carry uptime. Only classify a large, non-wrap sequence reset;
+  // Some legacy packets lack uptime. Only classify a large, non-wrap sequence reset;
   // smaller backwards jumps remain ordinary out-of-order UDP delivery.
   return packetOrder(previousSequence, sequence) === 'out_of_order' &&
     previousSequence > 1024 && previousSequence < 65_000 && sequence <= 32;

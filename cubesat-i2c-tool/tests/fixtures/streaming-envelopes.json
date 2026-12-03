@@ -1,5 +1,5 @@
 {
- "v4_all": {
+ "polling_all": {
   "type": "telemetry",
   "source": "udp",
   "received_at": "2026-10-18T18:40:54.759Z",
@@ -12,7 +12,7 @@
   "packet": {
    "version": 1,
    "type": "telemetry",
-   "packet_format": "hex-v4-peripheral-sensors",
+   "packet_format": "hex-v6-streaming",
    "device_id": "esp32-telemetry",
    "seq": 11,
    "device_uptime_ms": 0,
@@ -73,7 +73,7 @@
    }
   }
  },
- "v4_subset_pv_mppt": {
+ "polling_subset_pv_mppt": {
   "type": "telemetry",
   "source": "udp",
   "received_at": "2026-10-18T18:40:54.961Z",
@@ -86,7 +86,7 @@
   "packet": {
    "version": 1,
    "type": "telemetry",
-   "packet_format": "hex-v4-peripheral-sensors",
+   "packet_format": "hex-v6-streaming",
    "device_id": "esp32-telemetry",
    "seq": 12,
    "device_uptime_ms": 0,
@@ -147,7 +147,7 @@
    }
   }
  },
- "v4_single_bms": {
+ "polling_single_bms": {
   "type": "telemetry",
   "source": "udp",
   "received_at": "2026-10-18T18:40:55.114Z",
@@ -160,7 +160,7 @@
   "packet": {
    "version": 1,
    "type": "telemetry",
-   "packet_format": "hex-v4-peripheral-sensors",
+   "packet_format": "hex-v6-streaming",
    "device_id": "esp32-telemetry",
    "seq": 13,
    "device_uptime_ms": 0,
@@ -221,7 +221,7 @@
    }
   }
  },
- "v4_none": {
+ "polling_none": {
   "type": "telemetry",
   "source": "udp",
   "received_at": "2026-10-18T18:40:55.267Z",
@@ -234,7 +234,7 @@
   "packet": {
    "version": 1,
    "type": "telemetry",
-   "packet_format": "hex-v4-peripheral-sensors",
+   "packet_format": "hex-v6-streaming",
    "device_id": "esp32-telemetry",
    "seq": 14,
    "device_uptime_ms": 0,

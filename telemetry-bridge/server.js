@@ -31,15 +31,13 @@ const hexPacketMagic = 0x4353;
 const hexPacketVersionRawIna226 = 0x0001;
 const hexPacketVersionEngineering = 0x0002;
 const hexPacketVersionValidatedRaw = 0x0003;
-const hexPacketVersionPeripheralSensors = 0x0004;
 const hexPacketLegacyWordCount = 16;
-const hexPacketPeripheralWordCount = 20;
-// v5 = v4 + 16 debug words: link stats (RSSI, uptime, tx errors, ACK timeouts, reconnects)
+const hexPacketBaseWordCount = 20;
+// v5 carries 16 link and device-status words: link stats (RSSI, uptime, tx errors, ACK timeouts, reconnects)
 // and per-device presence/status. Sent by the firmware only while debug mode is on.
 const hexPacketVersionDebug = 0x0005;
 const hexPacketDebugWordCount = 36;
-// v6 = v5 + 12 Streaming Telemetry words: BQ76942 PACK pin voltage (0x36) and Int Temperature (0x68),
-// BQ25798 power-path ADC (IBUS/VBUS/VAC1/VBAT/VSYS/TDIE, REG2E readback) and the ADC device GPIOs.
+// v6 includes BMS pack voltage and temperature, MPPT ADC data, ADC GPIOs, and INA226 0x44 telemetry.
 const hexPacketVersionStreaming = 0x0006;
 // TEMT6000 LIGHT_OUT level bands (same constants as site/assets/js/telemetry-model.mjs).
 const lightBrightMinMv = 800;
@@ -50,7 +48,8 @@ function lightLevelFromMv(mv) {
   if (mv <= lightVeryBrightMinMv) return 'Bright';
   return 'Very Bright';
 }
-const hexPacketStreamingWordCount = 48;
+const hexPacketLegacyStreamingWordCount = 48;
+const hexPacketStreamingWordCount = 55;
 const bmsUserVoltLsbV = readFiniteNumber('BMS_USER_VOLT_LSB_V', 0.01); // BQ76942 userV (DA Configuration), default 10 mV
 const debugDeviceGroups = Object.freeze([
   { key: 'pv', label: 'PV / INA226', addr: '0x40', mask: 0x01 },
@@ -64,8 +63,8 @@ const scanPeriodMinMs = 200;
 const scanPeriodMaxMs = 5000;
 const hexPacketByteCounts = new Set([
   hexPacketLegacyWordCount * 2,
-  hexPacketPeripheralWordCount * 2,
   hexPacketDebugWordCount * 2,
+  hexPacketLegacyStreamingWordCount * 2,
   hexPacketStreamingWordCount * 2
 ]);
 const pvCurrentLsbA = readFiniteNumber('PV_INA226_CURRENT_LSB_A', 0.001);
@@ -92,6 +91,7 @@ const allSensorMask = sensorGroups.reduce((mask, group) => mask | group.mask, 0)
 const supportedI2cDevices = new Map([
   [0x08, 'BMS / BQ76942'],
   [0x40, 'INA226 (PV)'],
+  [0x44, 'INA226 (0x44)'],
   [0x6b, 'MPPT / BQ25798']
 ]);
 // Writable entries from cubesat-i2c-tool/cubesat_i2c/registers.py. Keep this
@@ -634,7 +634,7 @@ function extractHexWordsFromText(text) {
 
 function extractHexWordsFromRawBuffer(buffer) {
   if (!Buffer.isBuffer(buffer) || !hexPacketByteCounts.has(buffer.length)) {
-    throw new Error('raw hex packet must contain 32, 40, 72, or 96 bytes');
+    throw new Error('raw hex packet must contain 32, 72, 96, or 110 bytes');
   }
 
   const words = [];
@@ -657,12 +657,11 @@ function normalizeHexPacketWords(words) {
 
   const versionWord = words[1];
   const expectedWordCount = versionWord === hexPacketVersionStreaming
-    ? hexPacketStreamingWordCount
+    ? (words.length === hexPacketLegacyStreamingWordCount
+        ? hexPacketLegacyStreamingWordCount : hexPacketStreamingWordCount)
     : versionWord === hexPacketVersionDebug
     ? hexPacketDebugWordCount
-    : versionWord === hexPacketVersionPeripheralSensors
-      ? hexPacketPeripheralWordCount
-      : hexPacketLegacyWordCount;
+    : hexPacketLegacyWordCount;
 
   if (words.length !== expectedWordCount) {
     throw new Error(
@@ -807,47 +806,12 @@ function normalizeHexPacketWords(words) {
     };
   }
 
-  if (versionWord === hexPacketVersionPeripheralSensors) {
-    const v3Words = words.slice(0, hexPacketLegacyWordCount);
-    v3Words[1] = hexPacketVersionValidatedRaw;
-    const packet = normalizeHexPacketWords(v3Words);
-    const flags = words[16];
-    const temperatureValid = (flags & 0x0001) !== 0;
-    const lightValid = (flags & 0x0002) !== 0;
-
-    if (lightValid && words[19] > 10_000) {
-      throw new Error('v4 relative light level exceeds 10000 basis points');
-    }
-
-    packet.packet_format = 'hex-v4-peripheral-sensors';
-    packet.telemetry.peripheral = {
-      temperatureC: temperatureValid
-        ? decodeSignedWord(words[17]) / 100
-        : null,
-      temperatureSaturated: temperatureValid
-        ? (flags & 0x0004) !== 0
-        : null,
-      lightVoltageMv: lightValid ? words[18] : null,
-      lightLevel: lightValid ? lightLevelFromMv(words[18]) : null,
-      relativeLightLevel: lightValid ? words[19] / 10_000 : null,
-      lightSaturated: lightValid
-        ? (flags & 0x0008) !== 0
-        : null
-    };
-    packet.raw.peripheral = {
-      flags,
-      temperature_centi_c: words[17],
-      light_voltage_mv: words[18],
-      relative_light_basis_points: words[19]
-    };
-    return packet;
-  }
-
   if (versionWord === hexPacketVersionDebug) {
-    const v4Words = words.slice(0, hexPacketPeripheralWordCount);
-    v4Words[1] = hexPacketVersionPeripheralSensors;
-    const packet = normalizeHexPacketWords(v4Words);
-    const debug = decodeDebugWords(words.slice(hexPacketPeripheralWordCount));
+    const baseWords = words.slice(0, hexPacketLegacyWordCount);
+    baseWords[1] = hexPacketVersionValidatedRaw;
+    const packet = normalizeHexPacketWords(baseWords);
+    applyPeripheralWords(packet, words);
+    const debug = decodeDebugWords(words.slice(hexPacketBaseWordCount));
     packet.packet_format = 'hex-v5-debug';
     packet.link = debug.link;
     packet.device_uptime_ms = debug.link.uptime_ms;
@@ -866,6 +830,37 @@ function normalizeHexPacketWords(words) {
   }
 
   throw new Error(`unsupported hex packet version 0x${versionWord.toString(16).padStart(4, '0')}`);
+}
+
+function applyPeripheralWords(packet, words) {
+  const flags = words[16];
+  const temperatureValid = (flags & 0x0001) !== 0;
+  const lightValid = (flags & 0x0002) !== 0;
+
+  if (lightValid && words[19] > 10_000) {
+    throw new Error('telemetry relative light level exceeds 10000 basis points');
+  }
+
+  packet.telemetry.peripheral = {
+    temperatureC: temperatureValid
+      ? decodeSignedWord(words[17]) / 100
+      : null,
+    temperatureSaturated: temperatureValid
+      ? (flags & 0x0004) !== 0
+      : null,
+    lightVoltageMv: lightValid ? words[18] : null,
+    lightLevel: lightValid ? lightLevelFromMv(words[18]) : null,
+    relativeLightLevel: lightValid ? words[19] / 10_000 : null,
+    lightSaturated: lightValid
+      ? (flags & 0x0008) !== 0
+      : null
+  };
+  packet.raw.peripheral = {
+    flags,
+    temperature_centi_c: words[17],
+    light_voltage_mv: words[18],
+    relative_light_basis_points: words[19]
+  };
 }
 
 function decodeDebugWords(w) {
@@ -931,7 +926,7 @@ function applyDevicePresence(packet, debug) {
   }
 }
 
-// v6 words 36..47 (see main/debug_mode.c debug_mode_build_v6_words). Invalid -> null, never zero.
+// v6 words 36..54 (see main/debug_mode.c debug_mode_build_v6_words). Invalid -> null, never zero.
 function applyStreamingWords(packet, w) {
   const flags = w[0];
   const ok = (bit) => (flags & (1 << bit)) !== 0;
@@ -969,6 +964,27 @@ function applyStreamingWords(packet, w) {
     mppt_adc_control_0x2e: w[9] & 0xff,
     adc_temp_mv: w[10], adc_gpios: w[11]
   };
+  if (w.length === hexPacketStreamingWordCount - hexPacketDebugWordCount) {
+    if (t.mppt) t.mppt.ibatA = m(11, decodeSignedWord(w[12]) / 1000);
+    packet.raw.streaming.mppt_ibat_0x33 = w[12];
+
+    const valid = w[13] & 0x1f;
+    const reading = (index) => (valid & (1 << index)) !== 0 ? w[14 + index] : null;
+    const shunt = reading(0);
+    const bus = reading(1);
+    const power = reading(2);
+    const current = reading(3);
+    const calibration = reading(4);
+    const currentLsbA = decodeIna226CurrentLsbA(calibration, pvShuntOhms, pvCurrentLsbA);
+    packet.raw.ina226_0x44 = { valid, calibration, shunt, bus, power, current };
+    t.ina226_0x44 = {
+      available: valid !== 0,
+      shuntVoltageMv: shunt === null ? null : decodeIna226ShuntMv(shunt),
+      busVoltageV: bus === null ? null : +(bus * 0.00125).toFixed(5),
+      powerW: power === null ? null : decodeIna226PowerW(power, currentLsbA),
+      currentA: current === null ? null : decodeIna226CurrentA(current, currentLsbA)
+    };
+  }
 }
 
 function normalizeHexPacketText(text) {

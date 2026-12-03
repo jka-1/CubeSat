@@ -1,5 +1,5 @@
 """Streaming Telemetry (app): Python port of the shared model on the same fixtures as the JS unit tests
-(present-only for all/subset/single/none, v4 + v5, stale/skew/dedupe), plus the tab against the real bridge."""
+(present-only for all/subset/single/none, polling-mask + v5, stale/skew/dedupe), plus the tab against the real bridge."""
 import copy, datetime, json, os, shutil, socket, subprocess, time, pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from cubesat_i2c.streaming_model import StreamingModel, device_visibility, decode_devices, fmt_si
@@ -24,7 +24,7 @@ def status(ms, **extra):
 CASES = [("all", ["pv", "bms", "mppt"]), ("subset_pv_mppt", ["pv", "mppt"]), ("single_bms", ["bms"]), ("none", [])]
 
 
-@pytest.mark.parametrize("fmt", ["v4", "v5"])
+@pytest.mark.parametrize("fmt", ["polling-mask", "v5"])
 @pytest.mark.parametrize("name,expected", CASES)
 def test_present_only(fmt, name, expected):
     m = StreamingModel()
@@ -68,7 +68,7 @@ def test_conversions_match_js():
     assert (d["bms"]["minV"], d["bms"]["maxV"], d["bms"]["deltaMv"], d["bms"]["packV"]) == (3.676, 3.813, 137, None)
     assert (d["mppt"]["acdrv"], d["mppt"]["reg13"], len(d["mppt"]["faults"]), d["mppt"]["activeFaults"]) == ("acdrv1", 0x61, 8, 0)
     assert d["mppt"]["vbusV"] is None and d["mppt"]["vbatV"] is None
-    p = copy.deepcopy(FX["v4_all"]["packet"]); p["raw"]["mppt"]["fault20"] = 0b10000101
+    p = copy.deepcopy(FX["polling_all"]["packet"]); p["raw"]["mppt"]["fault20"] = 0b10000101
     assert [f["name"] for f in decode_devices(p)["mppt"]["faults"] if f["active"]] == ["VAC1_OVP_STAT", "CONV_OCP_STAT", "BAT_REG_STAT"]
 
 
@@ -152,7 +152,7 @@ def test_tab_against_real_bridge(bridge, present, expected, debug, tmp_path, mon
         w.tabs.setCurrentWidget(w.stream_page); w.show()
         pg = w.stream_page
         pg.start(base, True)
-        fmt = "hex-v6-streaming" if debug else "hex-v4-peripheral-sensors"   # debug firmware now streams v6
+        fmt = "hex-v6-streaming" if debug else "hex-v6-streaming"   # debug firmware now streams v6
         ok = wait(app, lambda: (pg.refresh() or True) and pg.model.packets > 8 and
                   (pg.model.latest or {}).get("packet", {}).get("packet_format") == fmt)
         assert ok, "no %s packets" % fmt
@@ -177,7 +177,7 @@ def test_tab_against_real_bridge(bridge, present, expected, debug, tmp_path, mon
         assert pg.hidden_lbl.isVisible() == (len(expected) < 3)
         if SHOTS:
             time.sleep(1.5); wait(app, lambda: False, 0.6); pg.refresh(); app.processEvents()
-            w.grab().save(os.path.join(SHOTS, (os.environ.get("SHOT_PREFIX", "stream-app-") + "%s%s.png") % (present.replace(",", "-"), "" if debug else "-v4")))
+            w.grab().save(os.path.join(SHOTS, (os.environ.get("SHOT_PREFIX", "stream-app-") + "%s%s.png") % (present.replace(",", "-"), "" if debug else "-polling-mask")))
         s.terminate(); s.wait(5)
         assert wait(app, lambda: (pg.refresh() or True) and "STALE" in pg.indicator.text(), 5)
         assert all(pg.cards[k].stale for k in pg._layout_key)

@@ -1,6 +1,4 @@
-// Regression: the I²C page rejected real v4 packets (mcu.temperatureC null) and v6 packets with an absent
-// chip (BMS cells null), so live telemetry never updated. Fixtures: a live v4 envelope captured from the droplet
-// (2026-10-19) and a v6 envelope from the bridge fed by synth_sender --v6 --present pv,mppt.
+// Regression coverage for v6 packets with unavailable MCU temperature or BMS readings.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -9,9 +7,9 @@ globalThis.window ??= {};
 const { normalizePacket } = await import('../../site/assets/js/i2c.js');
 const load = async (f) => JSON.parse(await readFile(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
 
-test('live v4 envelope with null MCU temperature is accepted', async () => {
-  const env = await load('live-v4-envelope.json');
-  assert.equal(env.packet.packet_format, 'hex-v4-peripheral-sensors');
+test('normal-mode v6 envelope with null MCU temperature is accepted', async () => {
+  const env = await load('live-v6-envelope.json');
+  assert.equal(env.packet.packet_format, 'hex-v6-streaming');
   assert.equal(env.packet.telemetry.mcu.temperatureC, null);
   const out = normalizePacket(env);
   assert.ok(out, 'packet rejected');

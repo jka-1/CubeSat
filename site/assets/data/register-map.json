@@ -62,6 +62,90 @@
      "source": "sheet"
     },
     {
+     "addr": "0x1C",
+     "name": "Cell 5 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
+     "addr": "0x1E",
+     "name": "Cell 6 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
+     "addr": "0x20",
+     "name": "Cell 7 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
+     "addr": "0x22",
+     "name": "Cell 8 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
+     "addr": "0x24",
+     "name": "Cell 9 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
+     "addr": "0x26",
+     "name": "Cell 10 Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "little",
+     "signed": false,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 3,
+     "notes": "mV/LSB",
+     "source": "sheet"
+    },
+    {
      "addr": "0x36",
      "name": "PACK Pin Voltage",
      "access": "R",
@@ -233,12 +317,33 @@
      "notes": "BQ25798 charger control 5. Bit 6 is reserved and must remain 0; preserve other control bits when changing a setting.",
      "source": "datasheet",
      "bitfields": [
-      { "name": "SFET_PRESENT", "bits": 7 },
-      { "name": "EN_IBAT", "bits": 5 },
-      { "name": "IBAT_REG", "bits": [4, 3] },
-      { "name": "EN_IINDPM", "bits": 2 },
-      { "name": "EN_EXTILIM", "bits": 1 },
-      { "name": "EN_BATOC", "bits": 0 }
+      {
+       "name": "SFET_PRESENT",
+       "bits": 7
+      },
+      {
+       "name": "EN_IBAT",
+       "bits": 5
+      },
+      {
+       "name": "IBAT_REG",
+       "bits": [
+        4,
+        3
+       ]
+      },
+      {
+       "name": "EN_IINDPM",
+       "bits": 2
+      },
+      {
+       "name": "EN_EXTILIM",
+       "bits": 1
+      },
+      {
+       "name": "EN_BATOC",
+       "bits": 0
+      }
      ]
     },
     {
@@ -304,6 +409,20 @@
      "source": "sheet"
     },
     {
+     "addr": "0x20",
+     "name": "REG20 Fault Status 0",
+     "access": "R",
+     "width": 1,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "",
+     "source": "sheet"
+    },
+    {
      "addr": "0x2E",
      "name": "REG2E ADC Control",
      "access": "RW",
@@ -345,8 +464,8 @@
      "offset": 0.0,
      "unit": "",
      "precision": 3,
-     "notes": "TI SLUSDV2C \u00a77.5.1.43: hardware R/W; project write approval not enabled. Bits 7:1 disable IBUS/IBAT/VBUS/VBAT/VSYS/TS/TDIE ADCs; bit 0 reserved. No periodic readback in telemetry.",
-     "source": "https://www.ti.com/lit/ds/symlink/bq25798.pdf"
+     "notes": "TI SLUSDV2C section 7.5.1.43: hardware R/W; project write approval not enabled. Bits 7:1 ADC disable; bit 0 reserved.",
+     "source": "datasheet"
     },
     {
      "addr": "0x30",
@@ -613,6 +732,153 @@
      "addr": "0x07",
      "name": "Alert Limit",
      "access": "RW",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0xFE",
+     "name": "Manufacturer ID",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "0x5449 'TI'",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0xFF",
+     "name": "Die ID",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "0x2260",
+     "source": "datasheet"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "INA226 (0x44)",
+   "addr": "0x44",
+   "registers": [
+    {
+     "addr": "0x00",
+     "name": "Configuration",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "Default 0x4127",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x01",
+     "name": "Shunt Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": true,
+     "scale": 2.5e-06,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 6,
+     "notes": "2.5 uV/LSB signed",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x02",
+     "name": "Bus Voltage",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": 0.00125,
+     "offset": 0.0,
+     "unit": "V",
+     "precision": 4,
+     "notes": "1.25 mV/LSB",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x03",
+     "name": "Power",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": 0.025,
+     "offset": 0.0,
+     "unit": "W",
+     "precision": 3,
+     "notes": "25 x current_LSB per LSB (assumes current_LSB = 1 mA)",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x04",
+     "name": "Current",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": true,
+     "scale": 0.001,
+     "offset": 0.0,
+     "unit": "A",
+     "precision": 3,
+     "notes": "current_LSB (assumes 1 mA; set by CALIBRATION)",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x05",
+     "name": "Calibration",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "CAL = 0.00512 / (current_LSB * R_shunt)",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x06",
+     "name": "Mask/Enable",
+     "access": "R",
+     "width": 2,
+     "endian": "big",
+     "signed": false,
+     "scale": null,
+     "offset": 0.0,
+     "unit": "",
+     "precision": 3,
+     "notes": "",
+     "source": "datasheet"
+    },
+    {
+     "addr": "0x07",
+     "name": "Alert Limit",
+     "access": "R",
      "width": 2,
      "endian": "big",
      "signed": false,

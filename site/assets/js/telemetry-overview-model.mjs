@@ -6,7 +6,7 @@ export const METRICS = [
   ['bms.packV','Pack voltage','V',3,'BQ76942','0x36'],['bms.intTempC','BMS internal temperature','°C',1,'BQ76942','0x68'],
   ...[0,1,2,3].map(i=>[`bms.cell${i}`,`Cell ${i+1} voltage`,'V',3,'BQ76942',['0x14','0x16','0x18','0x1A'][i]]),
   ['bms.deltaMv','Cell spread','mV',0,'BQ76942','derived'],
-  ['mppt.ibatMa','IBAT · Battery current','mA',0,'BQ25798','0x33'],['mppt.ibusMa','Charger bus current','mA',0,'BQ25798','0x31'],['mppt.vbusV','Charger VBUS','V',3,'BQ25798','0x35'],
+  ['mppt.ibatMa','IBAT · Battery current','mA',0,'BQ25798','0x33'],['mppt.ibusMa','IBUS · Bus current','mA',0,'BQ25798','0x31'],['mppt.vbusV','Charger VBUS','V',3,'BQ25798','0x35'],
   ['mppt.vac1V','Charger VAC1','V',3,'BQ25798','0x37'],['mppt.vbatV','Charger VBAT','V',3,'BQ25798','0x3B'],
   ['mppt.vsysV','Charger VSYS','V',3,'BQ25798','0x3D'],['mppt.dieTempC','Charger die temperature','°C',1,'BQ25798','0x41'],
   ['mppt.faults','Active charger faults','',0,'BQ25798','0x20'],['per.tempC','Peripheral temperature','°C',1,'MCP9700','ADC1'],

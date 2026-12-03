@@ -1,6 +1,6 @@
 """Streaming Telemetry model for the app's Debug (Wireless) "Streaming Telemetry" tab.
 Python port of site/assets/js/streaming-telemetry.mjs (StreamingModel / deviceVisibility / decodeDevices) so the
-app and the web pages agree on presence (v5 debug device state, v4 polling mask, v2 assumed) and conversions.
+app and the web pages agree on presence (v5 debug device state, sensor polling mask, v2 assumed) and conversions.
 It exposes on_event()/sse_open/error/expect_replay so link_source.SseLinkSource can feed it unchanged."""
 import math, threading, time
 

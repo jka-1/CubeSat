@@ -98,7 +98,7 @@ def test_debug_toggle_and_rejections(bridge):
     s = synth(udp, "all", debug=False)
     try:
         sess = WirelessSession.open(base, TOKEN)
-        wait_health(sess, lambda h: h.get("telemetry_packet_format") == "hex-v4-peripheral-sensors" and h.get("telemetry_connected"))
+        wait_health(sess, lambda h: h.get("telemetry_packet_format") == "hex-v6-streaming" and h.get("telemetry_connected"))
         assert sess.presence()[1][0][3] == "unknown"
         assert sess.send("debug on").startswith("Debug mode ON")
         wait_health(sess, lambda h: h.get("telemetry_packet_format") in ("hex-v5-debug", "hex-v6-streaming"))
@@ -107,7 +107,7 @@ def test_debug_toggle_and_rejections(bridge):
         bad = WirelessSession.open(base, "wrong-token")
         assert "HTTP 401" in bad.send("i2cdetect")
         assert sess.send("debug off").startswith("Debug mode OFF")
-        wait_health(sess, lambda h: h.get("telemetry_packet_format") == "hex-v4-peripheral-sensors")
+        wait_health(sess, lambda h: h.get("telemetry_packet_format") == "hex-v6-streaming")
     finally:
         s.terminate(); s.wait(5); time.sleep(1.7)
 

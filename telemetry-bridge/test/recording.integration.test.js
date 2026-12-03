@@ -23,7 +23,7 @@ async function freePort(udp = false) {
   const closed = once(s, 'close'); s.close(); await closed; return port;
 }
 function hex(seq, debug, reg) {
-  const words = '4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388'
+  const words = '4353000603B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388'
     .match(/.{4}/g).map((v) => parseInt(v, 16));
   words[1] = 6; words[2] = seq; words[13] = reg;
   words.push(0xffce, Math.floor(seq * 1000 / 65536), (seq * 1000) & 0xffff, 0, 0, 0, debug ? 3 : 2, 0x0707, 1000, 5000, 0, 0, 0, 0, 84, 100);

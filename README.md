@@ -7,7 +7,7 @@ This branch contains the hardened 1-4 telemetry handoff for Saturday, August 8, 
 - deploy / backup / rollback scripts
 - the ESP-side packet format used by the droplet
 
-The current firmware emits the `0x0004` combined packet. The bridge decodes its raw I²C values and
+The current firmware emits the `0x0006` combined packet. The bridge decodes its raw I²C values and
 new ADC peripheral readings into the dashboard view while retaining v1-v3 compatibility.
 
 Use [`LAB_HANDOFF.md`](LAB_HANDOFF.md) for the original command-path hardware checklist and
@@ -57,18 +57,21 @@ The bridge supports these test-ready command paths for this firmware build:
 
 ## Current packet format
 
-Use one combined UDP packet once per second.
+The ESP32 sends one combined 55-word v6 telemetry packet per scan in either debug mode state.
+The firmware starts at its configured scan period, and the `set_scan_period` command adjusts it at runtime.
+See [the v6 layout](DEBUG_MODE.md#v6-packet-extension) for IBAT and the INA226 at 0x44.
+The bridge can still decode older packets while devices are being upgraded.
 
 - magic: `0x4353`
-- version: `0x0004`
+- version: `0x0006`
 - transport: ASCII hex preferred
-- word count: `20`
+- word count: `55`
 - word order: big-endian
 
-Field order:
+Base field order (words 1 through 20):
 
 1. `0x4353`
-2. `0x0004`
+2. `0x0006`
 3. sequence
 4. MCU temp in centi-C, or `0x8000` when not supplied
 5. PV INA226 calibration raw (`0x05`)
@@ -79,7 +82,7 @@ Field order:
 10. BMS cell 1 raw
 11. BMS cell 2 raw
 12. BMS cell 3 raw
-13. BMS cell 10 raw
+13. BMS cell 4 raw
 14. BQ25798 register `0x13` raw
 15. BQ25798 fault register `0x20` raw
 16. tagged sensor polling mask (`0xA500 | active_mask`)
@@ -98,7 +101,7 @@ LIGHT_OUT voltage; actual response and saturation still require hardware validat
 
 Known-good example packet:
 
-`4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388`
+`4353000603B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E138800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000`
 
 Expected decoded values from that example:
 
@@ -121,16 +124,15 @@ Expected decoded values from that example:
 
 `main/app_config.h` is not tracked in git. Create it with `cp main/app_config.h.example main/app_config.h`, then fill in your Wi-Fi credentials, server host and device id. Every other setting has a default in `main/app_config_defaults.h`.
 
-Enter the confirmed GPIOs in `main/app_config.h`:
+The firmware defaults to these ADC pins. Set these macros in `main/app_config.h` to override them:
 
 ```c
-#define DEMO_TEMP_OUT_GPIO  (-1)
-#define DEMO_LIGHT_OUT_GPIO (-1)
+#define DEMO_TEMP_OUT_GPIO  1
+#define DEMO_LIGHT_OUT_GPIO 2
 ```
 
-`-1` means unassigned. With both defaults unchanged, firmware builds and runs normally and v4 marks
-both peripheral readings unavailable. Assigned pins must be distinct ESP32-S3 ADC1-capable GPIOs
-and must not conflict with the existing I²C bus (SCL GPIO40 / SDA GPIO41, `pass/i2c_bus_monitor.h`). Firmware validates these conditions at
+`-1` disables the corresponding peripheral reading. Assigned pins must be distinct ESP32-S3 ADC1-capable GPIOs
+and must not conflict with the existing I²C bus (SCL GPIO6 / SDA GPIO7, `pass/i2c_bus_monitor.h`). Firmware validates these conditions at
 startup and disables invalid channels without substituting zero readings.
 
 ## Droplet deploy flow
@@ -197,7 +199,7 @@ Inject a known-good test packet locally:
 ```bash
 printf '%s\n' '4353000200010E3800DC130604D8000100000FB40FAA0F960FA000B4085203D4' | nc -u -w1 127.0.0.1 3333
 printf '%s\n' '4353000303B380000A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507' | nc -u -w1 127.0.0.1 3333
-printf '%s\n' '4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388' | nc -u -w1 127.0.0.1 3333
+printf '%s\n' '4353000603B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E138800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000' | nc -u -w1 127.0.0.1 3333
 ```
 
 When telemetry is working, health should show:
@@ -288,7 +290,7 @@ For a fixed command target that has not sent telemetry yet, also set:
 Environment="COMMAND_PACKET_FORMAT=ina226-load-v1"
 ```
 
-The default remains `json`, preserving the existing v1-v4 firmware command
+The default remains `json`, preserving the existing firmware command
 path.
 
 ### Real INA226 packet acceptance test
@@ -330,8 +332,8 @@ If a deploy breaks, use the backup printed by the deploy script:
 - bridge UDP port: `3333`
 - bridge HTTP port: `8080`
 - magic word: `0x4353`
-- current packet version: `0x0004`
-- packet length: `20` words (`0x0001`-`0x0003` remain 16 words)
+- current packet version: `0x0006`
+- packet length: `55` words (`0x0001`-`0x0003` remain 16 words)
 - update rate target: `1 Hz`
 - shunt value : `100 ohms`
 
@@ -356,7 +358,7 @@ registers `0x13` and `0x20`.
 Current confirmed hardware mapping:
 
 - INA226 `0x40` is the PV sensor
-- dashboard BMS cells should show raw BQ76942 cells `1`, `2`, `3`, and `10`
+- dashboard BMS cells should show raw BQ76942 cells `1`, `2`, `3`, and `4`
 - BQ25798 control is a switch between `ACDRV1` and `ACDRV2`
 - BQ25798 register `0x20` bit names are:
   - bit 0: `VAC1_OVP_STAT`
@@ -374,5 +376,4 @@ packet.
 
 ## Legacy packet support
 
-The bridge still supports `0x0001`, `0x0002`, and `0x0003`. Only v4 carries the new peripheral
-sensor values; older packets leave those dashboard components unavailable.
+The bridge still supports versions 1 through 3 and 5 for older devices. The current firmware sends version 6.

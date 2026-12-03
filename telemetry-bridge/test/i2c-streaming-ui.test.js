@@ -134,9 +134,12 @@ test('I²C streaming preserves panels, readings, availability and power units', 
     assert.equal(await text('[data-reading-key="bms.packV"]'), '15.670 V');
     assert.equal(await evaluate('document.querySelector("[data-advanced-view]").checkVisibility() && !document.querySelector(".i2c-workspace").checkVisibility() && document.querySelector("[data-main-chart]").checkVisibility()'), true);
   });
-  await sample(4, 'f.packet.telemetry.pv.powerW = .999; f.packet.telemetry.mppt.ibatA = -.120;');
+  await sample(4, 'f.packet.telemetry.pv.powerW = .999; f.packet.telemetry.mppt.ibatA = -.120; f.packet.telemetry.mppt.ibusA = .321;');
   assert.equal(await text('[data-reading-key="pv.powerW"]'), '999.00 mW');
-  assert.equal(await evaluate(`document.querySelectorAll('[data-reading-key="mppt.ibatMa"],[data-instrument-value="mppt.ibatMa"]').length`), 0);
+  for (const [key, value] of [['mppt.ibatMa', '-120 mA'], ['mppt.ibusMa', '321 mA']]) {
+    assert.equal(await text(`[data-reading-key="${key}"]`), value);
+    assert.equal(await text(`[data-instrument-value="${key}"]`), value);
+  }
   assert.equal(await evaluate(`document.querySelector('[data-metric-select] option[value="mppt.ibatMa"]').textContent`), 'IBAT · Battery current · mA');
   await sample(5, 'f.packet.telemetry.pv.powerW = 1;');
   assert.equal(await text('[data-reading-key="pv.powerW"]'), '1.000 W');

@@ -1,55 +1,15 @@
 # CubeSat Demo Telemetry Packet
 
-This branch supports four versioned telemetry packet layouts over UDP:
+The ESP32 sends version `0x0006` with 55 big-endian 16-bit words encoded as 220 hexadecimal characters. Debug mode sets a flag in the packet. The scan period is adjustable in either mode.
 
-- `0x0001` legacy raw INA226 packet
-- `0x0002` engineering-units packet
-- `0x0003` validated raw-pass packet for the current hardware test path
-- `0x0004` validated raw-pass packet with peripheral temperature and light sensors
+| Zero-based words | Contents |
+| --- | --- |
+| 0-15 | Header, sequence, MCU temperature, PV INA226, BMS cells 1-4, MPPT control/faults and polling mask |
+| 16-19 | Peripheral validity/saturation flags, signed temperature in centi-degrees Celsius, light voltage in mV and relative light in basis points |
+| 20-35 | Link statistics, debug flag, device status and scan/probe periods |
+| 36-54 | BMS pack and temperature, charger ADC data including IBAT and IBUS, ADC GPIOs and INA226 at 0x44 |
 
-New firmware emits `0x0004`. The bridge continues to accept `0x0001` through `0x0003` unchanged.
-
-## Current packet: v4 peripheral sensors
-
-Version `0x0004` contains 20 16-bit words. Words 1-16 retain the v3 field order, with the version
-word set to `0x0004`. The four appended words are:
-
-17. `peripheral_status_flags`
-    - bit 0: peripheral temperature valid
-    - bit 1: light reading valid
-    - bit 2: peripheral temperature ADC saturated
-    - bit 3: light ADC saturated
-18. `peripheral_temperature_centi_c`, signed; ignored unless bit 0 is set
-19. `light_voltage_mv`; ignored unless bit 1 is set
-20. `relative_light_basis_points`, `0` through `10000`; ignored unless bit 1 is set
-
-Availability is controlled only by the validity flags. A zero data word is not interpreted as a
-measurement when its validity bit is clear.
-
-Relative light is defined as:
-
-`clamp(calibrated_LIGHT_OUT_mV / 3100, 0, 1)`
-
-The dashboard displays that fraction as `0%` through `100%`. This is a relative ADC level, not lux.
-The calibrated LIGHT_OUT voltage remains in telemetry for debugging. If the ADC saturates, the
-dashboard marks the percentage and voltage as a lower bound.
-
-Example with peripheral temperature `25.00 °C`, light voltage `1550 mV`, relative light `50.00%`,
-and both ADC saturation flags set for decoder testing:
-
-`4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000F09C4060E1388`
-
-Example with both peripheral sensors unavailable:
-
-`4353000403B40A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A5070000000000000000`
-
-## Debug packet: v5 (debug mode only)
-
-When debug mode is enabled (`debug_control`), firmware sends 36 words: the 20 v4 words with version
-`0x0005`, followed by 16 link/debug words: RSSI, uptime, tx errors, ACK timeouts, reconnects, flags,
-present/probed masks, scan/probe periods, per-device error counts, status nibbles, I2C cycle time and
-last ACK RTT. See `DEBUG_MODE.md` for the word table. The bridge reports it as `hex-v5-debug` and
-nulls the values of groups that are probed but absent.
+See [DEBUG_MODE.md](DEBUG_MODE.md#v6-packet-extension) for the extension layout.
 
 ## Legacy v3 validated raw packet
 

@@ -13,4 +13,4 @@ export const CONDITION_REGISTERS = Object.freeze([
   ...READABLE_REGISTERS
 ]);
 export const CONDITION_FAULTS = MPPT_FAULT_BITS;
-export const DEVICE_LABELS = Object.freeze({ '0x08': 'BMS / BQ76942 (0x08)', '0x40': 'PV / INA226 (0x40)', '0x6B': 'MPPT / BQ25798 (0x6B)' });
+export const DEVICE_LABELS = Object.freeze({ '0x08': 'BMS / BQ76942 (0x08)', '0x40': 'PV / INA226 (0x40)', '0x44': 'INA226 (0x44)', '0x6B': 'MPPT / BQ25798 (0x6B)' });

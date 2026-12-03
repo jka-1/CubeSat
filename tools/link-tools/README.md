@@ -7,8 +7,7 @@ Zero-dependency Node ≥18 scripts (the bridge already needs Node ≥18). Built 
 |---|---|
 | `link_monitor.mjs` | per-packet CSV + summary (loss from seq gaps, dup, out-of-order, reboots, inter-arrival p50/p95/p99, RFC3550-style jitter, outages, throughput, RSSI/counters if v5) |
 | `command_rtt.mjs` | POST /command loop with `X-Command-Token` from `$COMMAND_TOKEN`; watches `/events` for `command_status` (completed/failed/timed_out/retrying); CSV + summary |
-| `synth_sender.mjs` | fake ESP32: v4 (or v5) packets with injectable drop/dup/reorder/jitter/reboot; answers commands with `debug_result` |
-| `patches/bridge-udp-tap-and-v5.patch` | optional bridge patch: `UDP_TAP_LOG=/path.csv` passive per-datagram log + accept proposed v5 link-stats packet. Stock bridge tests still pass (11/11) with it applied |
+| `synth_sender.mjs` | fake ESP32: v6 packets with injectable drop/dup/reorder/jitter/reboot; answers commands with `debug_result` |
 | `firmware/FIRMWARE_ADDITIONS.md` | proposed firmware snippets (RSSI, uptime tx timestamp, tx/ACK error counters, reconnect counter), gated by `DEMO_LINK_STATS_V5` |
 | `PLAN.md` | architecture summary + characterization plan + test matrix |
 | `test/` | `node --test test/` (unit + e2e against the real bridge) |
@@ -42,7 +41,7 @@ Commands go to the fresh telemetry source only (`resolveCommandTarget`), so stre
 bridge timeout if you also want to measure timeouts cleanly. Default `--wait-ms 12000`.
 
 ## Known limitations
-- v4 has no TX timestamp, so jitter is measured against the nominal period (`--period`), not true one-way delay.
+- The hex payload has no TX timestamp, so jitter is measured against the nominal period (`--period`), not true one-way delay.
 - seq is 16-bit, skips 0, and restarts at 1 on reboot. A reboot is detected as a backward jump >64 or a forward jump ≥1000.
   A reboot right after boot (seq <64) or near the 65535 wrap can be mis-classified as dup/loss.
 - `gap_events` counts provisional gaps. Reordered packets that arrive later decrement `lost` (`late_recovered`) but not `gap_events`.
@@ -50,11 +49,11 @@ bridge timeout if you also want to measure timeouts cleanly. Default `--wait-ms 
 
 ## Debug firmware emulation (synth_sender.mjs)
 `--debug` sends 36-word v5 packets, matching main/debug_mode.c. `--present` takes all, none or a comma list of
-pv,bms,mppt. `--count 0` runs until Ctrl-C. The emulation answers debug_control (switches between v4 and v5),
+pv,bms,mppt. `--count 0` runs until Ctrl-C. The emulation answers debug_control (sets the debug flag),
 set_scan_period (changes the send period, 200..5000 ms), i2c_scan and i2c_probe (only present addresses respond),
 and i2c_read/i2c_write against a register memory seeded with INA226 0x00/0x02/0x05/0xFE/0xFF and BQ25798 0x48.
 Reads and writes to absent devices fail with ESP_FAIL; that error name is emulated.
-Without `--debug`, `--present` still applies: v4 packets carry the presence in word 15 (`active_sensor_mask`), the way
+Without `--debug`, `--present` still applies: v6 packets carry the presence in word 15 (`active_sensor_mask`), the way
 the firmware does. `--wiggle` adds a deterministic drift to PV, cells, temperatures and light. It also blips CONV_OCP
 briefly every 40 packets, which helps when checking the Streaming Telemetry sparklines and fault badges.
 `site_dev_server.mjs` now aborts the upstream SSE request when the browser closes its EventSource.

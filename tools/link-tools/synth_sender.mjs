@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synthetic ESP32: emits v4 (or v5 debug) hex telemetry like main/udp_transport.c, with fault injection,
+// Synthetic ESP32: emits v6 hex telemetry like main/udp_transport.c, with fault injection,
 // and answers bridge JSON commands with debug_result like handle_command_payload().
 // node synth_sender.mjs --target 127.0.0.1:3333 --count 60 --period 1000 [--v5 | --debug/--v6]
 //   --present all|none|pv,bms,mppt   which I2C devices exist (debug firmware emulation; default all)
@@ -7,11 +7,11 @@
 //   --drop 5,6,20   drop these seqs     --loss-pct 2   random loss (seeded)   --dup 10   send seq 10 twice
 //   --reorder 30    swap seq 30 with 31  --jitter-ms 30 uniform send jitter     --start-seq 1  --seed 1
 //   --wiggle  vary measurement values (demo)   --reboot-at 40  restart seq at 1 after this seq   --cmd-delay-ms 20   --cmd-drop-pct 0   --linger-ms 1500
-// Debug emulation: debug_control switches v4<->v5, set_scan_period changes the send period (200..5000 ms),
+// Debug emulation: debug_control sets the debug flag, set_scan_period changes the send period (200..5000 ms),
 // i2c_scan returns present addresses, i2c_probe reports present:true/false, i2c_read/i2c_write use a
 // per-device register memory and fail with ESP_FAIL (NACK) for absent devices. Error names are emulated.
 import dgram from 'node:dgram';
-import { buildV4Present, buildV5, buildV6 } from './lib/packet.mjs';
+import { buildV5, buildV6 } from './lib/packet.mjs';
 
 const a = {}; const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) { const n = av[i + 1]; if (n === undefined || n.startsWith('--')) a[av[i].slice(2)] = true; else { a[av[i].slice(2)] = n; i++; } }
@@ -83,10 +83,11 @@ sock.on('message', (msg) => {
 });
 
 const send = (seq) => {
-  let pkt = debug
-    ? (legacyV5 ? buildV5 : buildV6)(seq, { rssi_dbm: -40 - Math.round(rnd() * 30), uptime_ms: Date.now() - t0, tx_errors: txErr, ack_timeouts: ackTimeouts, wifi_reconnects: 0, last_ack_rtt_ms: lastRtt },
-      { enabled: true, present_mask: presentMask, probed_mask: 7, scan_period_ms: period, error_counts: errCounts })
-    : buildV4Present(seq, presentMask);
+  let pkt = legacyV5
+    ? buildV5(seq, { rssi_dbm: -40 - Math.round(rnd() * 30), uptime_ms: Date.now() - t0, tx_errors: txErr, ack_timeouts: ackTimeouts, wifi_reconnects: 0, last_ack_rtt_ms: lastRtt },
+      { enabled: debug, present_mask: presentMask, probed_mask: 7, scan_period_ms: period, error_counts: errCounts })
+    : buildV6(seq, { uptime_ms: Date.now() - t0, tx_errors: txErr, ack_timeouts: ackTimeouts, last_ack_rtt_ms: lastRtt },
+      { enabled: debug, present_mask: presentMask, scan_period_ms: period });
   if (a.wiggle) pkt = wiggle(pkt, seq);
   sentAt.set(seq, Date.now()); stats.sent++;
   sock.send(Buffer.from(pkt), Number(port), host);

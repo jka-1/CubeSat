@@ -33,7 +33,7 @@ export class SeqTracker {
     if (this.lastArrival !== null) {
       const ia = arrivalMs - this.lastArrival;
       row.inter_arrival_ms = ia; this.interArrivals.push(ia);
-      // RFC 3550-style jitter vs. nominal send period (no tx timestamp in v4).
+      // RFC 3550-style jitter vs. nominal send period (no per-packet transmit timestamp).
       const D = Math.abs(ia - this.expectedPeriodMs);
       this.jitter += (D - this.jitter) / 16; row.jitter_ms = +this.jitter.toFixed(3);
       if (ia > this.outageFactor * this.expectedPeriodMs) this.outages.push({ start_ms: this.lastArrival, duration_ms: ia });

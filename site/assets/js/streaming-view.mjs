@@ -7,7 +7,7 @@ const CELL_REGS = ['0x14', '0x16', '0x18', '0x1A'];
 
 // Per-card visibility toggles (by IC / ADC device), persisted in localStorage. Default: all on.
 export const CARD_TOGGLES = [
-  { key: 'pv', label: 'INA226' }, { key: 'bms', label: 'BQ76942' }, { key: 'mppt', label: 'BQ25798' },
+  { key: 'pv', label: 'INA226' }, { key: 'ina226_0x44', label: 'INA226 · 0x44' }, { key: 'bms', label: 'BQ76942' }, { key: 'mppt', label: 'BQ25798' },
 { key: 'mcp9700', label: 'MCP9700' }, { key: 'temt6000', label: 'TEMT6000' }
 ];
 export const CARD_TOGGLE_KEY = 'cubesat.streamingCards';
@@ -69,12 +69,14 @@ const PV_METRICS = [metric('pv.busV', 'Bus voltage · 0x02', ' V', 3),
   metric('pv.powerMw', 'Power · 0x03', ' mW', 2),
   metric('pv.currentMa', 'Current · 0x04', ' mA', 2),
   metric('pv.shuntMv', 'Shunt · 0x01', ' mV', 3, 'Voltage across the INA226 current-sense shunt, used to derive current.')];
+const INA226_0X44_METRICS = PV_METRICS.map((m) => ({ ...m, key: m.key.replace('pv.', 'ina226_0x44.') }));
 const BMS_EXT = [metric('bms.packV', 'Pack voltage · 0x36', ' V', 2, 'BQ76942 PACK pin voltage.'),
   metric('bms.intTempC', 'Internal temp · 0x68', ' °C', 1, 'BQ76942 internal temperature reading.')];
 const MPPT_PATH = [metric('mppt.vbusV', 'VBUS · 0x35', ' V', 3, 'BQ25798 bus voltage register.'),
   metric('mppt.vac1V', 'VAC1 · 0x37', ' V', 3, 'BQ25798 input voltage register.'),
   metric('mppt.vbatV', 'VBAT · 0x3B', ' V', 3, 'BQ25798 battery voltage register.'),
   metric('mppt.vsysV', 'VSYS · 0x3D', ' V', 3, 'BQ25798 system voltage register.'),
+  metric('mppt.ibatMa', 'IBAT · 0x33', ' mA', 0, 'BQ25798 battery current register.'),
   metric('mppt.ibusMa', 'IBUS · 0x31', ' mA', 0, 'BQ25798 bus current register.'),
   metric('mppt.dieTempC', 'Die temp · 0x41', ' °C', 1, 'BQ25798 die temperature register.')];
 
@@ -98,6 +100,10 @@ function template() {
     <section class="st-card" data-card="pv" hidden>
       <header><h4 data-tooltip="Payload bus voltage, current, and power measured by the INA226.">Payload · INA226</h4><small>0x40</small><span class="st-age" data-age></span></header>
       ${PV_METRICS.map(metricRow).join('')}
+    </section>
+    <section class="st-card" data-card="ina226_0x44" hidden>
+      <header><h4>INA226</h4><small>0x44</small><span class="st-age" data-age></span></header>
+      ${INA226_0X44_METRICS.map(metricRow).join('')}
     </section>
     <section class="st-card" data-card="bms" hidden>
       <header><h4 data-tooltip="Battery management system (BMS) measurements from the BQ76942.">BMS · BQ76942</h4><small>0x08</small><span class="st-age" data-age></span></header>
@@ -165,14 +171,17 @@ export function mountStreamingView(root, { url } = {}) {
     $('[data-st="hidden"]').innerHTML = snap.hidden.map((d) => `<span class="st-chip ${d.state}">${esc(d.label)} · ${HIDDEN_TEXT[d.state] || d.state}</span>`).join('');
     $('[data-st="empty"]').hidden = !snap.hasData || snap.devices.length > 0 || !!snap.peripheral;
     const visible = new Set(snap.devices.map((d) => d.key));
-    for (const key of ['pv', 'bms', 'mppt']) $(`[data-card="${key}"]`).hidden = !visible.has(key) || !toggles[key];
+    for (const key of ['pv', 'ina226_0x44', 'bms', 'mppt']) $(`[data-card="${key}"]`).hidden = !visible.has(key) || !toggles[key];
     $('[data-card="peripheral"]').hidden = !snap.peripheral || (!toggles.mcp9700 && !toggles.temt6000);
     $$('[data-age]').forEach((el) => { el.textContent = age; });
     for (const d of snap.devices) {
       const x = d.data;
-      if (d.key === 'pv') {
-        set('pv.busV', fmt(x.busV, 3, ' V')); set('pv.currentMa', fmt(x.currentMa, 2, ' mA'));
-        set('pv.powerMw', fmtPower(x.powerW)); set('pv.shuntMv', fmt(x.shuntMv, 3, ' mV'));
+      if (d.key === 'pv' || d.key === 'ina226_0x44') {
+        const metrics = d.key === 'pv' ? PV_METRICS : INA226_0X44_METRICS;
+        for (const m of metrics) {
+          const field = m.key.split('.')[1];
+          set(m.key, field === 'powerMw' ? fmtPower(x.powerW) : fmt(x[field], m.digits, m.unit));
+        }
       }
       if (d.key === 'bms') {
         x.cells.forEach((c, i) => {
@@ -196,7 +205,7 @@ export function mountStreamingView(root, { url } = {}) {
         set('mppt.activeFaults', x.activeFaults === null ? '--' : String(x.activeFaults));
         for (const [k, v] of [['vac1', x.vac1V], ['vbus', x.vbusV], ['vsys', x.vsysV], ['vbat', x.vbatV]]) set(`mppt.${k}`, fmt(v, 2, ' V'));
         set('mppt.vbusV', fmt(x.vbusV, 3, ' V')); set('mppt.vac1V', fmt(x.vac1V, 3, ' V')); set('mppt.vbatV', fmt(x.vbatV, 3, ' V'));
-        set('mppt.vsysV', fmt(x.vsysV, 3, ' V')); set('mppt.ibusMa', fmt(x.ibusMa, 0, ' mA')); set('mppt.dieTempC', fmt(x.dieTempC, 1, ' °C'));
+        set('mppt.vsysV', fmt(x.vsysV, 3, ' V')); set('mppt.ibusMa', fmt(x.ibusMa, 0, ' mA')); set('mppt.ibatMa', fmt(x.ibatMa, 0, ' mA')); set('mppt.dieTempC', fmt(x.dieTempC, 1, ' °C'));
       }
     }
     if (snap.peripheral) {

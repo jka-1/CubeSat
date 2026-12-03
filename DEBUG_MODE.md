@@ -13,9 +13,10 @@
 * **Validity instead of zeros:**
   * v5: presence/probed masks plus per-device status codes. The bridge turns absent groups into `null`
     with `available:false`.
-  * v3/v4: word 15 (polled-sensor mask) now reports `enabled & present`.
-* **Debug packet v5** is sent only while debug mode is on: 36 words, which is the 20 v4 words
-  (version 0x0005) plus the 16 below.
+  * Sensor polling: word 15 (polled-sensor mask) now reports `enabled & present`.
+* **v6 telemetry** is sent with debug mode on or off. The packet begins with the 20 base words,
+  then carries the 16 link and device-status words below, followed by the v6 telemetry extension.
+  The debug flag still reports the current mode. `set_scan_period` controls the scan cadence in both modes.
 
   | word | content |
   |---|---|
@@ -47,8 +48,7 @@
 
 ## Behavior changes
 1. Absent or erroring devices are no longer read every cycle; they are re-probed every 5 s.
-   * v3/v4 word 15 shows them as not polled, and their words stay 0 (v4 has no other validity field).
-   * Paused and absent therefore look the same in v4. In v5 they are told apart by status 4 vs 1.
+   * The polling mask identifies the groups sampled. The device status distinguishes paused (4) from absent (1).
 2. If `i2c_bus_monitor_read_all` fails, the packet is now still sent in debug mode, or when
    `DEMO_SEND_ON_I2C_FAILURE` is 1 (default 0). Before, that cycle sent nothing.
 3. Wi-Fi reconnect waits 1 s before the first retry instead of retrying immediately, and it never stops
@@ -60,7 +60,7 @@
 ## Scan-window analysis (is a 1 s scan feasible?)
 | item | number | source / derivation |
 |---|---|---|
-| I2C bit time | 2.5 us | 400 kHz (`I2C_MASTER_FREQ_HZ`, SCL GPIO40 / SDA GPIO41) |
+| I2C bit time | 2.5 us | 400 kHz (`I2C_MASTER_FREQ_HZ`, SCL GPIO6 / SDA GPIO7) |
 | 2-byte register read | ~47 bits = ~118 us | S + addr/W(9) + reg(9) + Sr + addr/R(9) + 2x9 data + P |
 | 1-byte register read | ~38 bits = ~95 us | same without one data byte |
 | normal cycle bus time | ~2.0 ms | 15 two-byte + 2 one-byte reads (INA226 x5, BQ76942 cells/temp, BQ25798 REG13/fault) |
@@ -91,7 +91,7 @@
 * Routes the four new commands with validation.
 * `POST /command?wait=1` (or `"wait": true` in the body) answers synchronously with the final status and
   the device `result`. The Windows tool and the web sequence runner use this.
-* v1-v4 and ina226-load packets are unchanged.
+* The bridge accepts the updated v6 packet in both debug states.
 
 ## Web: `#debug-mode`
 * Debug toggle, scan-period control, and bus scan with probe.
@@ -109,6 +109,21 @@
   unchanged.
 * Presence tiles and scan-period control are on the same tab.
 * Serial mode is unchanged.
+
+## v6 packet extension
+
+Each v6 scan carries 55 big-endian 16-bit words (220 hex characters on the firmware's UDP
+transport). The bridge also accepts the earlier 48-word v6 format. Word indices below are zero-based.
+
+| Word | Contents |
+| --- | --- |
+| 36, bit 11 | IBAT validity |
+| 48 | BQ25798 REG33 IBAT, signed, 1 mA/LSB |
+| 49 | INA226 0x44 validity bits 0 through 4 for registers 0x01 through 0x05 |
+| 50-54 | INA226 0x44 shunt voltage, bus voltage, power, current, and calibration |
+
+The bridge publishes battery current as `telemetry.mppt.ibatA`, the second monitor's
+measurements as `telemetry.ina226_0x44`, and its raw register values as `raw.ina226_0x44`.
 
 ## Streaming Telemetry (web + app)
 
@@ -129,11 +144,11 @@ A live, present-only device view built on the bridge SSE stream (`/telemetry/eve
   With the mode off, the page behaves exactly as before (mock data until Connect Live).
 - **Presence rules:**
   - v5 `debug.devices[key].state` is used first.
-  - Otherwise v3/v4 `sensor_polling.active_sensor_mask` (enabled ∧ present) is used.
+  - Otherwise `sensor_polling.active_sensor_mask` (enabled ∧ present) is used.
   - Otherwise a device is assumed present (v2).
   - The bridge `available:false` flag always hides a group.
 - **Windows app:** the "Streaming Telemetry" tab reads the bridge SSE stream with `link_source.SseLinkSource` and
   the Python port of the model (`cubesat_i2c/streaming_model.py`). It starts automatically when Debug (Wireless)
   connects.
-- **Not in the v3/v4/v5 packets** (shown as "not in packet"): BMS pack voltage, BMS temperature, and MPPT
+- **Not in the earlier packet formats** (shown as "not in packet"): BMS pack voltage, BMS temperature, and MPPT
   VBUS/VBAT. Adding them needs new packet words.

@@ -10,19 +10,19 @@ import { fileURLToPath } from 'node:url';
 
 const bridgeDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const token = 'debug-test-token';
-const V4 = '4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388';
+const BASE = '4353000603B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000309C4060E1388';
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Mirrors main/debug_mode.c: 20 v4 words (version 0x0005) + 16 debug words.
-function buildV5(seq, { present = 7, probed = 7, status = null, errors = [0, 0, 0], period = 1000, rssi = -55, rtt = 12, cycle = 37 } = {}) {
+// Mirrors main/debug_mode.c: 20 base words (version 0x0005) + 16 debug words.
+function buildV5(seq, { present = 7, probed = 7, status = null, errors = [0, 0, 0], period = 1000, rssi = -55, rtt = 12, cycle = 37, enabled = true } = {}) {
   const w = [];
-  for (let i = 0; i < V4.length; i += 4) w.push(parseInt(V4.slice(i, i + 4), 16));
+  for (let i = 0; i < BASE.length; i += 4) w.push(parseInt(BASE.slice(i, i + 4), 16));
   w[1] = 5; w[2] = seq;
   if (!(present & 1)) [4, 5, 6, 7, 8].forEach((i) => { w[i] = 0; });
   if (!(present & 2)) [9, 10, 11, 12].forEach((i) => { w[i] = 0; });
   if (!(present & 4)) [13, 14].forEach((i) => { w[i] = 0; });
   const st = status || [0, 1, 2].map((i) => ((present >> i) & 1 ? 0 : 1));
-  w.push(rssi & 0xffff, 0, 5000, 1, 2, 3, 3, present | (probed << 8), period, 5000, ...errors,
+  w.push(rssi & 0xffff, 0, 5000, 1, 2, 3, enabled ? 3 : 2, present | (probed << 8), period, 5000, ...errors,
     st[0] | (st[1] << 4) | (st[2] << 8), cycle, rtt);
   return w.map((v) => (v & 0xffff).toString(16).toUpperCase().padStart(4, '0')).join('');
 }
@@ -62,8 +62,8 @@ async function waitHealth(b, pred) { for (let i = 0; i < 80; i++) { const h = aw
 // 1508 userV -> 15.08 V; 2981 decikelvin -> 24.95 C; signed IBUS -125 mA;
 // VBUS/VAC1/VBAT/VSYS in mV; signed TDIE -5 half-degrees; ADC enabled;
 // TEMP_OUT 736 mV, GPIO1 temperature and GPIO2 light.
-function buildV6(seq, { flags = 0x3ff, present = 7, gpios = 0x0201 } = {}) {
-  const words = buildV5(seq, { present }).match(/.{4}/g).map((v) => parseInt(v, 16));
+function buildV6(seq, { flags = 0x3ff, present = 7, gpios = 0x0201, enabled = true } = {}) {
+  const words = buildV5(seq, { present, enabled }).match(/.{4}/g).map((v) => parseInt(v, 16));
   words[1] = 6;
   words.push(flags, 1508, 2981, 0xff83, 5000, 6000, 14940, 14950, 0xfffb, 0x80, 736, gpios);
   return words.map((v) => v.toString(16).padStart(4, '0')).join('');
@@ -123,7 +123,7 @@ test('v6 invalid flags and absent devices never expose extension measurements as
   }
 });
 
-test('malformed v6 lengths cannot replace the last valid packet and v4 still follows v6', async (t) => {
+test('malformed v6 lengths cannot replace the last valid packet', async (t) => {
   const b = await startBridge(t);
   await b.send(buildV6(120));
   await latestSequence(b, 120);
@@ -134,11 +134,7 @@ test('malformed v6 lengths cannot replace the last valid packet and v4 still fol
     assert.equal(response.status, 400);
     assert.equal((await (await fetch(`${b.base}/latest`)).json()).latest.packet.seq, 120);
   }
-  await b.send(V4);
-  const p = await latestSequence(b, 0x03b3);
-  assert.equal(p.packet_format, 'hex-v4-peripheral-sensors');
-  assert.equal(Object.hasOwn(p.telemetry.bms, 'packVoltageV'), false);
-  assert.equal(Object.hasOwn(p.telemetry.mppt, 'vbusV'), false);
+
 });
 
 test('live-mode requires authorization and a boolean, and does not manufacture a command target', async (t) => {
@@ -225,15 +221,15 @@ test('v5 debug packet decodes presence for all, subset, single and none', async 
   }
 });
 
-test('probe timeout is reported as error, not absent; v4 after v5 still decodes', async (t) => {
+test('probe timeout is reported as error, and normal mode still streams v6', async (t) => {
   const b = await startBridge(t);
   await b.send(buildV5(20, { present: 6, status: [3, 0, 0], errors: [4, 0, 0] }));
   let h = await waitHealth(b, (x) => x.debug_mode?.devices?.pv);
   assert.equal(h.debug_mode.devices.pv.state, 'error');
   assert.equal(h.debug_mode.devices.pv.last_status, 'timeout');
   assert.equal(h.debug_mode.devices.pv.error_count, 4);
-  await b.send(V4);
-  h = await waitHealth(b, (x) => x.telemetry_packet_format === 'hex-v4-peripheral-sensors');
+  await b.send(buildV6(21, { enabled: false }));
+  h = await waitHealth(b, (x) => x.telemetry_packet_format === 'hex-v6-streaming');
   assert.equal(h.debug_mode.enabled, false);
 });
 
@@ -278,6 +274,11 @@ test('debug commands validate, route, and support ?wait=1', async (t) => {
   assert.equal(cmd.addr, '0x6B');
   r = await (await pending).json();
   assert.equal(r.result.present, false);
+
+  pending = b.post({ type: 'i2c_read', addr: '0x44', reg: '0x04', len: 2 }, true);
+  cmd = await respond((c) => ({ addr: c.addr, reg: c.reg, len: 2, data: ['0x00', '0x32'] }));
+  assert.equal(cmd.addr, '0x44');
+  assert.equal((await (await pending).json()).status, 'completed');
 
   pending = b.post({ type: 'i2c_read', addr: '0x08', reg: '0x14', len: 2 }, true);
   const c2 = await b.nextCommand();

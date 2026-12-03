@@ -115,6 +115,10 @@ test('register menus propagate across live tabs, navigation, reload and independ
   const tabB = await page(); await route(tabB, 'sequences', '#seqName');
   await change(tabB, '#seqName', 'Unsaved bench sequence', 'input');
   await click(tabB, '[data-add="registerRead"]'); await click(tabB, '.seq-block [data-select]');
+  await change(tabA, '#dmDevice', '0x44');
+  await wait(tabA, '[...document.querySelector("#dmRegister").options].some(o => o.value === "0x04")');
+  await change(tabB, '[data-field="addr"]', '0x44');
+  await wait(tabB, '[...document.querySelector("[data-field=readRegister]").options].some(o => o.value === "0x04/2")');
   await change(tabB, '[data-field="addr"]', '0x6B');
   await change(tabA, '#dmDevice', '0x6B');
   await change(tabA, '#dmNewRegister', '0x2A'); await change(tabA, '#dmNewRegisterWidth', '2');

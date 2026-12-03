@@ -33,6 +33,7 @@ static const char *TAG = "i2c_bus_monitor";
  */
 static i2c_master_bus_handle_t s_bus_handle;
 static i2c_master_dev_handle_t s_ina226_handle;
+static i2c_master_dev_handle_t s_ina226_second_handle;
 static i2c_master_dev_handle_t s_bq76942_handle;
 static i2c_master_dev_handle_t s_bq25798_handle;
 
@@ -59,6 +60,9 @@ static i2c_master_dev_handle_t get_device_handle(
     switch (device_address) {
         case INA226_I2C_ADDRESS:
             return s_ina226_handle;
+
+        case INA226_SECOND_I2C_ADDRESS:
+            return s_ina226_second_handle;
 
         case BQ76942_I2C_ADDRESS:
             return s_bq76942_handle;
@@ -673,6 +677,12 @@ esp_err_t i2c_bus_monitor_init(void)
         return status;
     }
 
+    status = add_i2c_device(INA226_SECOND_I2C_ADDRESS, &s_ina226_second_handle);
+    if (status != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to add INA226 at 0x44: %s", esp_err_to_name(status));
+        return status;
+    }
+
     status = add_i2c_device(
         BQ76942_I2C_ADDRESS,
         &s_bq76942_handle);
@@ -753,8 +763,8 @@ esp_err_t i2c_bus_monitor_init(void)
  *
  * Masked read-modify-write of REG2E ADC_Control only: ADC_EN=1, ADC_RATE=0 (continuous),
  * ADC_SAMPLE=00 (15-bit); ADC_AVG/ADC_AVG_INIT and reserved bits are preserved. Clears only the
- * REG2F/REG30 *_ADC_DIS bits for the streamed channels (IBUS, VBUS, VBAT, VSYS, TDIE, VAC1).
- * No charge-control register is touched. Runs every cycle as one 1-byte read; writes only when
+ * REG2F/REG30 *_ADC_DIS bits for the streamed channels (IBUS, IBAT, VBUS, VBAT, VSYS, TDIE, VAC1).
+ * No charge-control register is touched. Checks ADC control and REG2F every cycle; writes only when
  * the chip reset/was reconfigured (e.g. after a power cycle or hot-plug).
  */
 static void ensure_bq25798_adc(power_telemetry_t *telemetry)
@@ -769,14 +779,17 @@ static void ensure_bq25798_adc(power_telemetry_t *telemetry)
 
     const uint8_t wanted = (uint8_t)((ctrl & (uint8_t)~(BQ25798_ADC_RATE_BIT | BQ25798_ADC_SAMPLE_MASK)) |
                                      BQ25798_ADC_EN_BIT);
-    if (wanted != ctrl) {
-        uint8_t dis0 = 0u;
-        uint8_t dis1 = 0u;
-        if (read_register_from_handle(s_bq25798_handle, BQ25798_REG_ADC_DISABLE_0, &dis0, 1) == ESP_OK &&
-            (dis0 & BQ25798_ADC_DIS0_NEEDED) != 0u) {
-            const uint8_t v = (uint8_t)(dis0 & (uint8_t)~BQ25798_ADC_DIS0_NEEDED);
-            (void)write_register_to_handle(s_bq25798_handle, BQ25798_REG_ADC_DISABLE_0, &v, 1);
+    uint8_t dis0 = BQ25798_ADC_IBAT_DISABLED;
+    telemetry->bq25798_adc_disable_0 = dis0;
+    if (read_register_from_handle(s_bq25798_handle, BQ25798_REG_ADC_DISABLE_0, &dis0, 1) == ESP_OK) {
+        telemetry->bq25798_adc_disable_0 = dis0;
+        if ((dis0 & BQ25798_ADC_DIS0_NEEDED) != 0u) {
+            const uint8_t wanted_dis0 = (uint8_t)(dis0 & (uint8_t)~BQ25798_ADC_DIS0_NEEDED);
+            (void)write_register_to_handle(s_bq25798_handle, BQ25798_REG_ADC_DISABLE_0, &wanted_dis0, 1);
         }
+    }
+    if (wanted != ctrl) {
+        uint8_t dis1 = 0u;
         if (read_register_from_handle(s_bq25798_handle, BQ25798_REG_ADC_DISABLE_1, &dis1, 1) == ESP_OK &&
             (dis1 & BQ25798_ADC_DIS1_NEEDED) != 0u) {
             const uint8_t v = (uint8_t)(dis1 & (uint8_t)~BQ25798_ADC_DIS1_NEEDED);
@@ -813,12 +826,13 @@ esp_err_t i2c_bus_monitor_read_all(
         return ESP_ERR_INVALID_ARG;
     }
 
+    telemetry->ina226_second_valid = 0u;
     const uint32_t enabled_sensor_mask =
         s_enabled_sensor_mask;
     const uint32_t present_mask =
         s_present_mask;
     /*
-     * Validity for v3/v4 packets: word 15 reports the groups actually polled this cycle,
+     * Validity for telemetry packets: word 15 reports the groups actually polled this cycle,
      * so a group that failed its presence probe is shown as not polled instead of as zeros.
      */
     telemetry->enabled_sensor_mask =
@@ -844,6 +858,17 @@ esp_err_t i2c_bus_monitor_read_all(
     }
 
     const int64_t read_start_us = esp_timer_get_time();
+
+    if (i2c_master_probe(s_bus_handle, INA226_SECOND_I2C_ADDRESS, 10) == ESP_OK) {
+        for (uint8_t index = 0; index < INA226_TELEMETRY_REG_COUNT; index++) {
+            uint8_t bytes[2];
+            if (read_register_from_handle(s_ina226_second_handle, index + 1u,
+                                          bytes, sizeof(bytes)) == ESP_OK) {
+                telemetry->ina226_second_words[index] = (uint16_t)(((uint16_t)bytes[0] << 8) | bytes[1]);
+                telemetry->ina226_second_valid |= (uint8_t)(1u << index);
+            }
+        }
+    }
 
     if ((present_mask & I2C_SENSOR_GROUP_PV) == 0u) {
         /* Device not detected: skip the bus and report it as absent, not as data. */

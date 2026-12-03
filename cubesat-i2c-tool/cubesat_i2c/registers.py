@@ -19,6 +19,12 @@ BMS_REGS = [
     R(0x16, "Cell 2 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
     R(0x18, "Cell 3 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
     R(0x1A, "Cell 4 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x1C, "Cell 5 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x1E, "Cell 6 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x20, "Cell 7 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x22, "Cell 8 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x24, "Cell 9 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
+    R(0x26, "Cell 10 Voltage", width=2, endian="little", scale=0.001, unit="V", notes="mV/LSB"),
     R(0x36, "PACK Pin Voltage", width=2, endian="little", scale=0.01, unit="V", precision=2,
       notes="userV=10 mV/LSB. Sheet: 05 DA (1498) -> 14.98 V"),
     R(0x3A, "CC2 Current", width=2, endian="little", signed=True, scale=0.001, unit="A",
@@ -54,6 +60,7 @@ SW_REGS = [
       bitfields=[dict(name="CHG_STAT", bits=[7, 5]), dict(name="VBUS_STAT", bits=[4, 1]),
                  dict(name="BC12_DONE", bits=0)]),
     R(0x1E, "REG1E Charger Status 3"),
+    R(0x20, "REG20 Fault Status 0"),
     R(0x2E, "REG2E ADC Control", access="RW",
       notes="ADC_EN = bit7. Sheet bench 0x30 has ADC_EN=0; set bit7 (e.g. 0xB0) and verify",
       bitfields=[dict(name="ADC_EN", bits=7), dict(name="ADC_RATE", bits=6),
@@ -103,6 +110,7 @@ DEFAULT_DEVICES = [
     dict(name="MPPT Switch (BQ25798)", addr="0x6B", registers=SW_REGS,
          notes="Repo maps MPPT=0x6B (user note said 0x08). Editable."),
     dict(name="INA226", addr="0x40", registers=INA_REGS, notes=""),
+    dict(name="INA226 (0x44)", addr="0x44", registers=[{**reg, "access": "R"} for reg in INA_REGS], notes=""),
 ]
 
 

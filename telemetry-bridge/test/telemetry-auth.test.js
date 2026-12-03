@@ -10,11 +10,11 @@ const packet = {
   boot_id: '0123456789abcdef',
   seq: 42,
   uptime_ms: 12_345,
-  hex: '43530004002A'
+  hex: '43530006002A'
 };
 
 test('signed telemetry canonical form verifies and exposes non-secret provenance', () => {
-  assert.equal(signedTelemetryCanonical(packet), 'cubesat-telemetry-v1\nesp32-s3-pmds\n0123456789abcdef\n42\n12345\n43530004002A');
+  assert.equal(signedTelemetryCanonical(packet), 'cubesat-telemetry-v1\nesp32-s3-pmds\n0123456789abcdef\n42\n12345\n43530006002A');
   const verifier = new SignedTelemetryVerifier({ key, required: true });
   const verified = verifier.verify({ ...packet, signature: signTelemetry(packet, key) });
   assert.deepEqual(verified, {

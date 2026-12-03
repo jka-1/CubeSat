@@ -233,7 +233,7 @@ def test_streaming_snapshot_reports_signed_provenance_and_recording():
     m = StreamingModel()
     m.ingest({"type": "status", "server_time": "2026-10-26T20:00:00.000Z", "recording": {"enabled": True, "active_run_id": "r1"}})
     m.ingest({"type": "telemetry", "received_at": "2026-10-26T20:00:00.000Z", "provenance": {"authenticated": True, "scheme": "hmac-sha256"},
-              "packet": {"packet_format": "v4", "seq": 1, "telemetry": {}}})
+              "packet": {"packet_format": "polling-mask", "seq": 1, "telemetry": {}}})
     s = m.snapshot()
     assert s["signed"] is True and s["recording"] is True
     m.ingest({"type": "status", "server_time": "2026-10-26T20:00:01.000Z", "recording": {"enabled": True, "active_run_id": None}})

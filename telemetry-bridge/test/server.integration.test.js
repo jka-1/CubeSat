@@ -527,7 +527,7 @@ test('bridge completes the hardened telemetry and debug command lifecycle', asyn
   assert.equal(staleCommand.status, 400);
 });
 
-test('bridge decodes v4 peripheral sensors and preserves missing values', async (context) => {
+test('bridge decodes peripheral sensors and both v6 packet layouts', async (context) => {
   const httpPort = await reserveTcpPort();
   const udpPort = await reserveUdpPort();
   const baseUrl = `http://127.0.0.1:${httpPort}`;
@@ -566,13 +566,14 @@ test('bridge decodes v4 peripheral sensors and preserves missing values', async 
   const receiveDeviceJson = createJsonReceiver(device);
 
   const packetWithSensors =
-    '4353000403B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000F09C4060E1388';
-  await sendUdp(device, packetWithSensors, udpPort);
+    '4353000603B30A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A507000F09C4060E1388';
+  const legacyExtension = "0000".repeat(28);
+  await sendUdp(device, packetWithSensors + legacyExtension, udpPort);
   await receiveDeviceJson();
 
   const decoded = await waitFor(async () => {
     const body = await fetch(`${baseUrl}/latest`).then((response) => response.json());
-    return body.latest?.packet?.packet_format === 'hex-v4-peripheral-sensors'
+    return body.latest?.packet?.packet_format === 'hex-v6-streaming'
       ? body.latest.packet
       : null;
   });
@@ -582,6 +583,7 @@ test('bridge decodes v4 peripheral sensors and preserves missing values', async 
   assert.ok(Math.abs(decoded.telemetry.pv.powerW - 0.25) < 1e-9);
   assert.ok(Math.abs(decoded.telemetry.pv.busVoltageV - 5.00375) < 1e-9);
   assert.deepEqual(decoded.telemetry.peripheral, {
+    temperatureVoltageMv: null,
     temperatureC: 25,
     temperatureSaturated: true,
     lightVoltageMv: 1550,
@@ -591,8 +593,8 @@ test('bridge decodes v4 peripheral sensors and preserves missing values', async 
   });
 
   const packetWithoutSensors =
-    '4353000403B40A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A5070000000000000000';
-  await sendUdp(device, Buffer.from(packetWithoutSensors, 'hex'), udpPort);
+    '4353000603B40A280A0000280FA3000A00320EE50EDF0E5C0E5D00610000A5070000000000000000';
+  await sendUdp(device, Buffer.from(packetWithoutSensors + legacyExtension, 'hex'), udpPort);
   await receiveDeviceJson();
 
   const missing = await waitFor(async () => {
@@ -602,6 +604,7 @@ test('bridge decodes v4 peripheral sensors and preserves missing values', async 
       : null;
   });
   assert.deepEqual(missing, {
+    temperatureVoltageMv: null,
     temperatureC: null,
     temperatureSaturated: null,
     lightVoltageMv: null,
@@ -620,6 +623,45 @@ test('bridge decodes v4 peripheral sensors and preserves missing values', async 
   });
   assert.equal(legacy.packet_format, 'hex-v3-validated-raw');
   assert.equal(Object.hasOwn(legacy.telemetry, 'peripheral'), false);
+
+  const v6Base = packetWithSensors.slice(0, 4) + '0006' + packetWithSensors.slice(8);
+  const debugWords = Array(16).fill('0000').join('');
+  const v6Words = '0800' + '0000'.repeat(11);
+  const v6Extension = 'FF38001FFFF00FA3000A00320A00';
+  const latestPacket = (seq) => waitFor(async () => {
+    const body = await fetch(`${baseUrl}/latest`).then((response) => response.json());
+    return body.latest?.packet?.seq === seq ? body.latest.packet : null;
+  });
+
+  const oldV6 = v6Base.slice(0, 8) + '03B6' + v6Base.slice(12) + debugWords + v6Words;
+  await sendUdp(device, oldV6, udpPort);
+  await receiveDeviceJson();
+  const oldStreaming = await latestPacket(0x03b6);
+  assert.equal(oldStreaming.packet_format, 'hex-v6-streaming');
+  assert.equal(oldStreaming.telemetry.mppt.ibatA, undefined);
+  assert.equal(oldStreaming.telemetry.ina226_0x44, undefined);
+
+  const newV6 = oldV6.slice(0, 8) + '03B7' + oldV6.slice(12) + v6Extension;
+  await sendUdp(device, newV6, udpPort);
+  await receiveDeviceJson();
+  const extended = await latestPacket(0x03b7);
+  assert.equal(extended.telemetry.mppt.ibatA, -0.2);
+  assert.deepEqual(extended.raw.ina226_0x44, {
+    valid: 31, calibration: 0x0a00, shunt: 0xfff0, bus: 0x0fa3, power: 10, current: 50
+  });
+  assert.deepEqual(extended.telemetry.ina226_0x44, {
+    available: true, shuntVoltageMv: -0.04, busVoltageV: 5.00375, powerW: 0.25, currentA: 0.05
+  });
+
+  const invalidV6 = newV6.slice(0, 8) + '03B8' + newV6.slice(12, 144) +
+    '0000' + '0000'.repeat(11) + '80000000' + 'FFFF'.repeat(5);
+  await sendUdp(device, Buffer.from(invalidV6, 'hex'), udpPort);
+  await receiveDeviceJson();
+  const invalid = await latestPacket(0x03b8);
+  assert.equal(invalid.telemetry.mppt.ibatA, null);
+  assert.deepEqual(invalid.telemetry.ina226_0x44, {
+    available: false, shuntVoltageMv: null, busVoltageV: null, powerW: null, currentA: null
+  });
 
   const jsonResponse = await fetch(`${baseUrl}/input`, {
     method: 'POST',

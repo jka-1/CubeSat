@@ -1,6 +1,7 @@
 #include "board_led.h"
 
 #include "app_config.h"
+#include "board_pins.h"
 #include "esp_log.h"
 #include "led_strip.h"
 #include "led_strip_rmt.h"

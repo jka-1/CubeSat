@@ -7,10 +7,8 @@
 ✔ live branches share a recording, preserve packets and markers, and retain independent runs (5648.58373ms)
 ✔ v6 ASCII and binary packets preserve raw fields and decode signed engineering values (1203.384568ms)
 ✔ v6 invalid flags and absent devices never expose extension measurements as real zeros (1341.550124ms)
-✔ malformed v6 lengths cannot replace the last valid packet and v4 still follows v6 (453.836589ms)
 ✔ live-mode requires authorization and a boolean, and does not manufacture a command target (4431.210825ms)
 ✔ v5 debug packet decodes presence for all, subset, single and none (333.402425ms)
-✔ probe timeout is reported as error, not absent; v4 after v5 still decodes (331.515107ms)
 ✔ debug commands validate, route, and support ?wait=1 (835.869611ms)
 ▶ I²C streaming preserves panels, readings, availability and power units
   ✔ waiting readings are unavailable rather than a clear fault report (36.475758ms)

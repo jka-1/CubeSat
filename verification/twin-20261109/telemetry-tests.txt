@@ -1,7 +1,3 @@
-✔ v4 all: only present devices are shown (17.249951ms)
-✔ v4 subset_pv_mppt: only present devices are shown (0.329527ms)
-✔ v4 single_bms: only present devices are shown (0.333611ms)
-✔ v4 none: only present devices are shown (0.233661ms)
 ✔ v5 all: only present devices are shown (0.250227ms)
 ✔ v5 subset_pv_mppt: only present devices are shown (0.291694ms)
 ✔ v5 single_bms: only present devices are shown (0.258658ms)

@@ -1,13 +1,13 @@
-#include "telemetry_packet_v4.h"
+#include "telemetry_packet_v6_base.h"
 
 #include <stdio.h>
 
 #include "telemetry_packet_v3.h"
 
-esp_err_t telemetry_packet_v4_build_words(
+esp_err_t telemetry_packet_v6_base_build_words(
     const power_telemetry_t *telemetry,
-    const telemetry_packet_v4_meta_t *meta,
-    uint16_t out_words[TELEMETRY_PACKET_V4_WORD_COUNT])
+    const telemetry_packet_v6_base_meta_t *meta,
+    uint16_t out_words[TELEMETRY_PACKET_V6_BASE_WORD_COUNT])
 {
     if (telemetry == NULL || out_words == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -26,22 +26,22 @@ esp_err_t telemetry_packet_v4_build_words(
         return status;
     }
 
-    out_words[1] = TELEMETRY_PACKET_V4_VERSION;
+    out_words[1] = TELEMETRY_PACKET_V6_BASE_VERSION;
 
     uint16_t flags = 0u;
     if (meta != NULL && meta->has_peripheral_temperature) {
-        flags |= TELEMETRY_PACKET_V4_FLAG_TEMPERATURE_VALID;
+        flags |= TELEMETRY_PACKET_V6_BASE_FLAG_TEMPERATURE_VALID;
     }
     if (meta != NULL && meta->has_light) {
-        flags |= TELEMETRY_PACKET_V4_FLAG_LIGHT_VALID;
+        flags |= TELEMETRY_PACKET_V6_BASE_FLAG_LIGHT_VALID;
     }
     if (meta != NULL &&
         meta->has_peripheral_temperature &&
         meta->peripheral_temperature_saturated) {
-        flags |= TELEMETRY_PACKET_V4_FLAG_TEMPERATURE_SATURATED;
+        flags |= TELEMETRY_PACKET_V6_BASE_FLAG_TEMPERATURE_SATURATED;
     }
     if (meta != NULL && meta->has_light && meta->light_saturated) {
-        flags |= TELEMETRY_PACKET_V4_FLAG_LIGHT_SATURATED;
+        flags |= TELEMETRY_PACKET_V6_BASE_FLAG_LIGHT_SATURATED;
     }
 
     out_words[16] = flags;
@@ -60,19 +60,19 @@ esp_err_t telemetry_packet_v4_build_words(
     return ESP_OK;
 }
 
-esp_err_t telemetry_packet_v4_format_hex(
+esp_err_t telemetry_packet_v6_base_format_hex(
     const power_telemetry_t *telemetry,
-    const telemetry_packet_v4_meta_t *meta,
+    const telemetry_packet_v6_base_meta_t *meta,
     char *output_hex,
     size_t output_hex_size)
 {
     if (output_hex == NULL ||
-        output_hex_size < (TELEMETRY_PACKET_V4_HEX_CHARS + 1u)) {
+        output_hex_size < (TELEMETRY_PACKET_V6_BASE_HEX_CHARS + 1u)) {
         return ESP_ERR_INVALID_SIZE;
     }
 
-    uint16_t words[TELEMETRY_PACKET_V4_WORD_COUNT] = {0};
-    const esp_err_t status = telemetry_packet_v4_build_words(
+    uint16_t words[TELEMETRY_PACKET_V6_BASE_WORD_COUNT] = {0};
+    const esp_err_t status = telemetry_packet_v6_base_build_words(
         telemetry,
         meta,
         words);
@@ -82,7 +82,7 @@ esp_err_t telemetry_packet_v4_format_hex(
     }
 
     size_t offset = 0u;
-    for (size_t index = 0; index < TELEMETRY_PACKET_V4_WORD_COUNT; index++) {
+    for (size_t index = 0; index < TELEMETRY_PACKET_V6_BASE_WORD_COUNT; index++) {
         offset += (size_t)snprintf(
             output_hex + offset,
             output_hex_size - offset,
@@ -90,6 +90,6 @@ esp_err_t telemetry_packet_v4_format_hex(
             words[index]);
     }
 
-    output_hex[TELEMETRY_PACKET_V4_HEX_CHARS] = '\0';
+    output_hex[TELEMETRY_PACKET_V6_BASE_HEX_CHARS] = '\0';
     return ESP_OK;
 }

@@ -23,7 +23,7 @@ The local working tree passed an operator rehearsal with Chrome, the Node bridge
 | Chrome website and dashboard | 64 | 0 |
 | Chrome nested editor and account menu | 15 | 0 |
 | Chrome branch library fixture | 23 | 0 |
-| Host C programs for peripheral conversion, v4 packet encoding and INA226 protocol | 3 | 0 |
+| Host C programs for peripheral conversion, telemetry packet encoding and INA226 protocol | 3 | 0 |
 
 The link-tools skip requires a separately patched bridge with a UDP tap logger. The normal bridge ran the packet loss, duplication, reordering and command retry tests. The main browser run and the timed rehearsal both recorded zero uncaught browser exceptions.
 

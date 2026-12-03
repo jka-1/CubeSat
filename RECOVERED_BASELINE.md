@@ -22,7 +22,7 @@ The follow-up test changes preserve strict peripheral assertions while adding th
 
 - ASCII and binary v6 packets, signed current/temperature conversion, BMS/MPPT engineering units, ADC GPIOs and raw values;
 - invalid extension flags and absent devices, retaining nulls;
-- malformed v6 lengths leaving the previous valid packet untouched, and v4 decoding after v6;
+- malformed v6 lengths leaving the previous valid packet untouched;
 - live-mode missing/wrong tokens, invalid boolean input, health and SSE updates, the API alias, and the distinction between a mode flag and a fresh device/command target.
 
 Validation: **43 tests passed, zero failed**, using `node --test` under local Node v25.9.0. `git diff --check` passed. All 29 recovered production files were verified against the original audit hashes; application behavior was not changed during test alignment.

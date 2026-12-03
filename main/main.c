@@ -9,7 +9,7 @@
 #include "i2c_bus_monitor.h"
 #include "peripheral_sensors.h"
 #include "sensor_provider.h"
-#include "telemetry_packet_v4.h"
+#include "telemetry_packet_v6_base.h"
 #include "udp_transport.h"
 #include "wifi_station.h"
 
@@ -20,7 +20,7 @@
 static const char *TAG = "demo_main";
 
 static void load_peripheral_sensor_meta(
-    telemetry_packet_v4_meta_t *out_meta)
+    telemetry_packet_v6_base_meta_t *out_meta)
 {
     if (out_meta == NULL) {
         return;
@@ -59,20 +59,16 @@ static void apply_startup_hardware_configuration(void)
         0x00
     };
 
-    const esp_err_t status =
-        i2c_bus_write_register(
-            INA226_I2C_ADDRESS,
-            0x05,
-            ina226_calibration,
-            sizeof(ina226_calibration));
-
-    if (status == ESP_OK) {
-        ESP_LOGI(TAG, "Applied INA226 calibration 0x0A00");
-    } else {
-        ESP_LOGW(
-            TAG,
-            "INA226 calibration write failed: %s",
-            esp_err_to_name(status));
+    const uint8_t addresses[] = { INA226_I2C_ADDRESS, INA226_SECOND_I2C_ADDRESS };
+    for (size_t i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++) {
+        const esp_err_t status = i2c_bus_write_register(
+            addresses[i], 0x05, ina226_calibration, sizeof(ina226_calibration));
+        if (status == ESP_OK) {
+            ESP_LOGI(TAG, "Applied INA226 calibration 0x0A00 at 0x%02X", addresses[i]);
+        } else {
+            ESP_LOGW(TAG, "INA226 calibration write failed at 0x%02X: %s",
+                     addresses[i], esp_err_to_name(status));
+        }
     }
 }
 
@@ -176,7 +172,7 @@ static void telemetry_task(void *argument)
 
         power_telemetry_t telemetry = {0};
         telemetry.sample_number = ++sample_number;
-        telemetry_packet_v4_meta_t meta = {
+        telemetry_packet_v6_base_meta_t meta = {
             .sequence = 0,
             .has_peripheral_temperature = false,
             .peripheral_temperature_saturated = false,
@@ -193,13 +189,7 @@ static void telemetry_task(void *argument)
             i2c_bus_monitor_read_all(&telemetry);
         debug_mode_account_read(&telemetry, status);
 
-        /*
-         * Normal mode keeps the original behavior: if the whole read cycle fails
-         * (bus mutex timeout / bus not initialized) the packet is skipped, because a
-         * v4 packet cannot mark the values invalid. Debug mode still streams: v5
-         * carries per-device status so the zeros are not mistaken for data.
-         * Individual device failures never suppress the packet in either mode.
-         */
+        /* Skip failed bus cycles in normal mode unless explicitly configured to send them. */
         const bool send_despite_failure =
             debug_mode_is_enabled() || DEMO_SEND_ON_I2C_FAILURE;
 
@@ -218,7 +208,7 @@ static void telemetry_task(void *argument)
             if (status != ESP_OK) {
                 ESP_LOGW(
                     TAG,
-                    "I2C cycle failed (%s); streaming debug packet with device status",
+                    "I2C cycle failed (%s); streaming v6 packet with device status",
                     esp_err_to_name(status));
             }
 
@@ -237,7 +227,7 @@ static void telemetry_task(void *argument)
 
                 ESP_LOGI(
                     TAG,
-                    "Streamed raw-v4 sequence=%" PRIu32
+                    "Streamed raw-v6 sequence=%" PRIu32
                     " peripheral_temp=%s"
                     " light=%s"
                     " pv_cal=0x%02X%02X"

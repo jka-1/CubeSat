@@ -281,21 +281,32 @@ void debug_mode_build_v5_words(
  *   9 BQ25798 REG2E ADC_Control readback (low byte)
  *  10 ADC device 1 TEMP_OUT calibrated mV                       0xFFFF when invalid
  *  11 ADC GPIOs: low byte TEMP_OUT GPIO, high byte LIGHT_OUT GPIO (0xFF = unassigned)
- * LIGHT_OUT mV/relative level stay in v4 words 18/19.
+ *  12 BQ25798 REG33 IBAT_ADC (signed, 1 mA)                     0x8000 when invalid
+ *  13 INA226 0x44 validity mask, bits 0..4 for registers 0x01..0x05
+ *  14..18 INA226 0x44 raw shunt, bus, power, current and calibration words
+ * LIGHT_OUT mV/relative level stay in base words 18/19.
  */
 void debug_mode_build_v6_words(
     const power_telemetry_t *telemetry,
     uint16_t out_words[DEBUG_V6_EXTRA_WORDS])
 {
     uint16_t flags = 0u;
-    for (size_t i = 1; i < DEBUG_V6_EXTRA_WORDS - 1u; i++) {
+    for (size_t i = 1; i < DEBUG_V6_EXTRA_WORDS; i++) {
         out_words[i] = 0xFFFFu;
     }
     out_words[3] = 0x8000u;
     out_words[8] = 0x8000u;
     out_words[9] = 0u;
+    out_words[12] = 0x8000u;
+    out_words[13] = 0u;
 
     if (telemetry != NULL) {
+        out_words[13] = telemetry->ina226_second_valid;
+        for (size_t i = 0; i < INA226_TELEMETRY_REG_COUNT; i++) {
+            if ((out_words[13] & (1u << i)) != 0u) {
+                out_words[14u + i] = telemetry->ina226_second_words[i];
+            }
+        }
         if (telemetry->bq76942_pack_status == ESP_OK) {
             flags |= V6_VALID_BMS_PACK;
             out_words[1] = (uint16_t)(telemetry->bq76942_pack_voltage[0] |
@@ -314,6 +325,10 @@ void debug_mode_build_v6_words(
             out_words[9] = telemetry->bq25798_adc_control;
         }
         if (adc_ok && adc_running) {
+            if ((telemetry->bq25798_adc_disable_0 & BQ25798_ADC_IBAT_DISABLED) == 0u) {
+                flags |= V6_VALID_MPPT_IBAT;
+                out_words[12] = i2c_bq25798_adc_word(telemetry, BQ25798_ADC_IBAT);
+            }
             static const struct { bq25798_adc_word_t w; uint8_t slot; uint16_t flag; } k_map[] = {
                 { BQ25798_ADC_IBUS, 3, V6_VALID_MPPT_IBUS },
                 { BQ25798_ADC_VBUS, 4, V6_VALID_MPPT_VBUS },

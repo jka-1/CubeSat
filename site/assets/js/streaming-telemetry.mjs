@@ -11,6 +11,7 @@ export const WINDOWS = [{ ms: 60_000, label: '1 min' }, { ms: 300_000, label: '5
 
 export const DEVICES = Object.freeze([
   { key: 'pv', label: 'Payload / INA226', addr: '0x40', mask: 0x01 },
+  { key: 'ina226_0x44', label: 'INA226 · 0x44', addr: '0x44' },
   { key: 'bms', label: 'BMS / BQ76942', addr: '0x08', mask: 0x02 },
   { key: 'mppt', label: 'MPPT / BQ25798', addr: '0x6B', mask: 0x04 }
 ]);
@@ -43,7 +44,11 @@ export function deviceVisibility(packet) {
   for (const d of DEVICES) {
     const t = packet?.telemetry?.[d.key];
     let state; let source;
-    if (debug && debug.devices?.[d.key]) {
+    if (d.key === 'ina226_0x44') {
+      if (!t) continue;
+      source = 'v6';
+      state = t.available ? 'present' : 'absent';
+    } else if (debug && debug.devices?.[d.key]) {
       source = 'v5';
       state = debug.devices[d.key].state || 'unknown';
       if (state === 'unknown' && !debug.devices[d.key].probed) state = 'present'; // not probed yet: data words are live
@@ -62,10 +67,21 @@ export function deviceVisibility(packet) {
 }
 
 // ---------------------------------------------------------------- conversions
+function decodeIna226(telemetry, raw) {
+  const busRaw = num(raw?.bus);
+  const currentA = num(telemetry.currentA);
+  const powerW = num(telemetry.powerW);
+  return {
+    busV: telemetry.available === false ? null :
+      num(telemetry.busVoltageV) ?? (busRaw === null ? null : +(busRaw * INA226_BUS_LSB_V).toFixed(5)),
+    currentA, powerW, shuntMv: num(telemetry.shuntVoltageMv),
+    currentMa: currentA === null ? null : +(currentA * 1000).toFixed(3),
+    powerMw: powerW === null ? null : +(powerW * 1000).toFixed(3)
+  };
+}
+
 export function decodeDevices(packet) {
   const t = packet?.telemetry || {}; const raw = packet?.raw || {};
-  const pv = t.pv || {};
-  const busRaw = num(raw.pv?.bus);
   const cells = Array.isArray(t.bms?.cellVoltagesV) ? t.bms.cellVoltagesV.slice(0, 4).map(num) : [null, null, null, null];
   const valid = cells.filter((v) => v !== null);
   const fault20 = Number.isInteger(raw.mppt?.fault20) ? raw.mppt.fault20 : null;
@@ -74,16 +90,10 @@ export function decodeDevices(packet) {
   for (const n of activeNames) if (!MPPT_FAULT_BITS.includes(n)) faults.push({ name: n, bit: null, active: true });
   const per = normalizePeripheralTelemetry(t);
   const m = t.mppt || {};
-  const currentA = num(pv.currentA); const powerW = num(pv.powerW);
   const adcGpio = t.adc || null;
   return {
-    pv: {
-      // INA226 0x02 bus voltage (1.25 mV/LSB), 0x03 power (25 x Current_LSB), 0x04 current (Current_LSB)
-      busV: pv.available === false ? null : num(pv.busVoltageV) ?? (busRaw === null ? null : +(busRaw * INA226_BUS_LSB_V).toFixed(5)),
-      currentA, powerW, shuntMv: num(pv.shuntVoltageMv),
-      currentMa: currentA === null ? null : +(currentA * 1000).toFixed(3),
-      powerMw: powerW === null ? null : +(powerW * 1000).toFixed(3)
-    },
+    pv: decodeIna226(t.pv || {}, raw.pv),
+    ina226_0x44: decodeIna226(t.ina226_0x44 || {}, raw.ina226_0x44),
     bms: {
       cells: cells.map((v, i) => ({ label: BMS_CELL_LABELS[i], v })),
       minV: valid.length ? Math.min(...valid) : null,
@@ -121,6 +131,10 @@ export const SERIES = {
   'pv.busV': (d) => d.pv.busV, 'pv.currentA': (d) => d.pv.currentA, 'pv.powerW': (d) => d.pv.powerW, 'pv.shuntMv': (d) => d.pv.shuntMv,
   'pv.currentMa': (d) => d.pv.currentMa, 'pv.powerMw': (d) => d.pv.powerMw,
   'bms.packV': (d) => d.bms.packV, 'bms.intTempC': (d) => d.bms.intTempC,
+  'ina226_0x44.busV': (d) => d.ina226_0x44.busV,
+  'ina226_0x44.currentMa': (d) => d.ina226_0x44.currentMa,
+  'ina226_0x44.powerMw': (d) => d.ina226_0x44.powerMw,
+  'ina226_0x44.shuntMv': (d) => d.ina226_0x44.shuntMv,
   'mppt.ibatMa': (d) => d.mppt.ibatMa, 'mppt.ibusMa': (d) => d.mppt.ibusMa, 'mppt.vbusV': (d) => d.mppt.vbusV, 'mppt.vac1V': (d) => d.mppt.vac1V,
   'mppt.vbatV': (d) => d.mppt.vbatV, 'mppt.vsysV': (d) => d.mppt.vsysV, 'mppt.dieTempC': (d) => d.mppt.dieTempC,
   'per.tempMv': (d) => d.adc.temp.mv, 'per.lightMv': (d) => d.adc.light.mv,

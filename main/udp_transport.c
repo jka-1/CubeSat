@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "app_config.h"
+#include "board_pins.h"
 #include "board_led.h"
 #include "cJSON.h"
 #include "debug_mode.h"
@@ -20,7 +21,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
-#include "mbedtls/md.h"
+#include "psa/crypto.h"
 #include "wifi_station.h"
 
 static const char *TAG = "udp_transport";
@@ -29,7 +30,7 @@ static const char *TAG = "udp_transport";
 #define MAX_I2C_COMMAND_DATA_LENGTH  32
 #define TELEMETRY_PACKET_V5_VERSION  0x0005u
 #define TELEMETRY_PACKET_V5_WORD_COUNT \
-    (TELEMETRY_PACKET_V4_WORD_COUNT + DEBUG_V5_EXTRA_WORDS)
+    (TELEMETRY_PACKET_V6_BASE_WORD_COUNT + DEBUG_V5_EXTRA_WORDS)
 #define TELEMETRY_PACKET_V5_HEX_CHARS (TELEMETRY_PACKET_V5_WORD_COUNT * 4u)
 /* v6 = v5 + Streaming Telemetry words (BMS pack/temp, BQ25798 power path ADC, ADC devices). */
 #define TELEMETRY_PACKET_V6_WORD_COUNT \
@@ -316,10 +317,10 @@ static uint16_t next_sequence_word(
 static char *build_telemetry_hex_packet(
     const udp_transport_t *transport,
     const power_telemetry_t *telemetry,
-    const telemetry_packet_v4_meta_t *meta,
+    const telemetry_packet_v6_base_meta_t *meta,
     uint16_t sequence)
 {
-    telemetry_packet_v4_meta_t packet_meta = {
+    telemetry_packet_v6_base_meta_t packet_meta = {
         .sequence = sequence,
         .has_peripheral_temperature = false,
         .peripheral_temperature_saturated = false,
@@ -344,10 +345,7 @@ static char *build_telemetry_hex_packet(
             meta->relative_light_basis_points;
     }
 
-    const bool debug_packet = debug_mode_is_enabled();
-    const size_t hex_size = (debug_packet
-        ? TELEMETRY_PACKET_V6_HEX_CHARS
-        : TELEMETRY_PACKET_V4_HEX_CHARS) + 1u;
+    const size_t hex_size = TELEMETRY_PACKET_V6_HEX_CHARS + 1u;
 
     char *serialized = malloc(hex_size);
 
@@ -356,7 +354,7 @@ static char *build_telemetry_hex_packet(
     }
 
     const esp_err_t status =
-        telemetry_packet_v4_format_hex(
+        telemetry_packet_v6_base_format_hex(
             telemetry,
             &packet_meta,
             serialized,
@@ -367,43 +365,38 @@ static char *build_telemetry_hex_packet(
         return NULL;
     }
 
-    if (debug_packet) {
-        /* v6 = v4 words with version 0x0006, the v5 debug/link words, then the v6 words. */
-        memcpy(&serialized[4], "0006", 4);
+    int8_t rssi = 0;
+    debug_link_stats_t link = {
+        .rssi_dbm = wifi_station_get_rssi(&rssi) == ESP_OK ? (int16_t)rssi : INT16_MIN,
+        .uptime_ms = (uint32_t)(esp_timer_get_time() / 1000),
+        .tx_errors = transport->tx_errors,
+        .ack_timeouts = transport->ack_timeouts,
+        .wifi_reconnects = (uint16_t)(wifi_station_reconnect_count() > 0xFFFFu
+            ? 0xFFFFu
+            : wifi_station_reconnect_count()),
+        .last_ack_rtt_ms = transport->last_ack_rtt_ms,
+    };
+    uint16_t extra[DEBUG_V5_EXTRA_WORDS];
+    debug_mode_build_v5_words(&link, extra);
 
-        int8_t rssi = 0;
-        debug_link_stats_t link = {
-            .rssi_dbm = wifi_station_get_rssi(&rssi) == ESP_OK ? (int16_t)rssi : INT16_MIN,
-            .uptime_ms = (uint32_t)(esp_timer_get_time() / 1000),
-            .tx_errors = transport->tx_errors,
-            .ack_timeouts = transport->ack_timeouts,
-            .wifi_reconnects = (uint16_t)(wifi_station_reconnect_count() > 0xFFFFu
-                ? 0xFFFFu
-                : wifi_station_reconnect_count()),
-            .last_ack_rtt_ms = transport->last_ack_rtt_ms,
-        };
-        uint16_t extra[DEBUG_V5_EXTRA_WORDS];
-        debug_mode_build_v5_words(&link, extra);
-
-        size_t offset = TELEMETRY_PACKET_V4_HEX_CHARS;
-        for (size_t index = 0; index < DEBUG_V5_EXTRA_WORDS; index++) {
-            offset += (size_t)snprintf(
-                serialized + offset,
-                hex_size - offset,
-                "%04X",
-                extra[index]);
-        }
-        uint16_t v6[DEBUG_V6_EXTRA_WORDS];
-        debug_mode_build_v6_words(telemetry, v6);
-        for (size_t index = 0; index < DEBUG_V6_EXTRA_WORDS; index++) {
-            offset += (size_t)snprintf(
-                serialized + offset,
-                hex_size - offset,
-                "%04X",
-                v6[index]);
-        }
-        serialized[TELEMETRY_PACKET_V6_HEX_CHARS] = '\0';
+    size_t offset = TELEMETRY_PACKET_V6_BASE_HEX_CHARS;
+    for (size_t index = 0; index < DEBUG_V5_EXTRA_WORDS; index++) {
+        offset += (size_t)snprintf(
+            serialized + offset,
+            hex_size - offset,
+            "%04X",
+            extra[index]);
     }
+    uint16_t v6[DEBUG_V6_EXTRA_WORDS];
+    debug_mode_build_v6_words(telemetry, v6);
+    for (size_t index = 0; index < DEBUG_V6_EXTRA_WORDS; index++) {
+        offset += (size_t)snprintf(
+            serialized + offset,
+            hex_size - offset,
+            "%04X",
+            v6[index]);
+    }
+    serialized[TELEMETRY_PACKET_V6_HEX_CHARS] = '\0';
 
     return serialized;
 }
@@ -447,17 +440,27 @@ static char *build_telemetry_payload(
         hex_payload);
 
     unsigned char digest[32] = {0};
-    const mbedtls_md_info_t *sha256 =
-        mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-    const int hmac_status = sha256 == NULL ? -1 : mbedtls_md_hmac(
-        sha256,
-        (const unsigned char *)key,
-        strlen(key),
-        (const unsigned char *)canonical,
-        (size_t)canonical_length,
-        digest);
+    const psa_algorithm_t algorithm = PSA_ALG_HMAC(PSA_ALG_SHA_256);
+    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&attributes, PSA_KEY_TYPE_HMAC);
+    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_SIGN_MESSAGE);
+    psa_set_key_algorithm(&attributes, algorithm);
+
+    psa_key_id_t signing_key = 0;
+    psa_status_t hmac_status = psa_crypto_init();
+    if (hmac_status == PSA_SUCCESS) {
+        hmac_status = psa_import_key(
+            &attributes, (const unsigned char *)key, strlen(key), &signing_key);
+    }
+    size_t digest_length = 0;
+    if (hmac_status == PSA_SUCCESS) {
+        hmac_status = psa_mac_compute(
+            signing_key, algorithm, (const unsigned char *)canonical,
+            (size_t)canonical_length, digest, sizeof(digest), &digest_length);
+        (void)psa_destroy_key(signing_key);
+    }
     free(canonical);
-    if (hmac_status != 0) {
+    if (hmac_status != PSA_SUCCESS || digest_length != sizeof(digest)) {
         ESP_LOGE(TAG, "Could not sign telemetry payload");
         return NULL;
     }
@@ -1184,7 +1187,7 @@ static esp_err_t handle_debug_control_command(
         cJSON_AddStringToObject(
             response_root,
             "note",
-            enabled ? "Debug mode on: v6 streaming/debug packets." : "Debug mode off: v4 packets.");
+            enabled ? "Debug mode on. V6 telemetry active." : "Debug mode off. V6 telemetry active.");
     }
 
     return ESP_OK;
@@ -1460,7 +1463,7 @@ uint32_t udp_transport_ack_timeout_ms(void)
 esp_err_t udp_transport_send_power_telemetry(
     udp_transport_t *transport,
     const power_telemetry_t *telemetry,
-    const telemetry_packet_v4_meta_t *meta,
+    const telemetry_packet_v6_base_meta_t *meta,
     uint32_t *out_sequence,
     uint32_t *out_round_trip_ms)
 {
